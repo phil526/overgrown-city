@@ -2789,7 +2789,7 @@ function drawExplorer(G, camX, camY) {
   // scarf tails stream out behind the body
   const sc = L.scarf.pts;
   for (let i = 0; i < sc.length - 1; i++) { const a = sc[i], c = sc[i + 1];
-    iline(b, X(a.x), Y(a.y), X(c.x), Y(c.y), i % 3 === 1 ? K.SC : K.R1); if (i < sc.length - 2) { put(X(a.x), Y(a.y) + 1, K.R0); }
+    iline(b, X(a.x), Y(a.y), X(c.x), Y(c.y), G.seedGlow && i >= sc.length - 3 ? K.G2 : i % 3 === 1 ? K.SC : K.R1); if (i < sc.length - 2) { put(X(a.x), Y(a.y) + 1, K.R0); }
     if (i < 4) { iline(b, X(a.x), Y(a.y) + 2, X(c.x), Y(c.y) + 2, K.R0); } }
   put(X(sc[sc.length - 1].x), Y(sc[sc.length - 1].y) - 1, K.R1); // ragged tip
   // -- back leg, then body, then front leg: tan trousers, tall brown boots with a turned-down cuff --
@@ -3732,6 +3732,7 @@ function simStep(inp) {
   G.windX = 0.6 * Math.sin(G.frame * 0.003) + ((G.frame % 600) < 90 ? Math.sin((G.frame % 600) / 90 * Math.PI) * 1.6 : 0);
   G.rain = window.__rainOverride !== undefined ? window.__rainOverride : clamp((Math.sin(G.frame * 0.0007) + Math.sin(G.frame * 0.0019 + 1)) * 0.8 - 0.2, 0, 1);
   G.tod = G.mode === 'play' ? (0.22 + G.frame / (60 * 300)) % 1 : (0.22 + G.frame / (60 * 48)) % 1;
+  if (G.scene) { sceneStep(inp); return; } // v12: a story scene holds the world still
   if (G.card > 0) G.card--;
   if (G.banner) { G.banner.t++; if (G.banner.t > G.banner.dur) G.banner = null; }
   if (G.shakeT > 0) G.shakeT--;
@@ -4552,7 +4553,7 @@ function drawPlayHUD() {
 function endingStep() {
   const e = G.ending;
   if (e.t === 1) {
-    G.trueEnd = ITEMS.filter(i => i.type === 'T').every(i => G.got.has(i.id));
+    G.trueEnd = G.endChoice ? storyTrueEnd() : ITEMS.filter(i => i.type === 'T').every(i => G.got.has(i.id));
     const key = 'oc_best_' + (G.hard ? 'hard' : 'normal'); let best = 0; try { best = +localStorage.getItem(key) || 0; } catch (x) { }
     G.newBest = !best || G.playFrames < best; G.bestTime = G.newBest ? G.playFrames : best;
     if (G.newBest) try { localStorage.setItem(key, String(G.playFrames)); } catch (x) { }
@@ -4957,7 +4958,7 @@ function drawHeartwoodHorizon(room, camX, offY, t, tod) {
   const sx = Math.round(clamp(VIEW_W / 2 + (HW_WX - camX - VIEW_W / 2) * 0.09, 70, VIEW_W - 70) - hw.cx), sy = Math.round(base + 22 - hw.H - offY);
   blitHaze(hw.b, sx, sy, 'hw');
   // the green heart: faint by day, a breathing beacon at night
-  const night = nightAmount(tod), pulse = 0.5 + 0.5 * Math.sin(t * 0.035), hx = sx + hw.cx, hy = sy + hw.heartY;
+  const night = Math.min(1, nightAmount(tod) + (typeof heartBoost === 'function' ? heartBoost() * 0.6 : 0)), pulse = 0.5 + 0.5 * Math.sin(t * 0.035), hx = sx + hw.cx, hy = sy + hw.heartY;
   const R = Math.round((3 + night * 7 + pulse * 2) * hw.s);
   for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { const q = Math.sqrt(x * x + y * y) / (R + 0.5); if (q < 1 && bayer(hx + x, hy + y) < (1 - q) * (0.35 + night * 0.55)) mixPx(hx + x, hy + y, 120, 255, 220, 0.35 + night * 0.25); }
   px(hx, hy, K.MIST); px(hx + 1, hy, K.W3); px(hx, hy + 1, K.W3); if (night > 0.3) { px(hx + 1, hy + 1, K.MIST); px(hx - 1, hy, K.W3); }
@@ -5144,7 +5145,7 @@ const MURALS = { 'Temple Gate': 1, 'Guardian Hall': 3, 'Sunken Temple': 2, 'Reli
 function buildBackdrop(r) {
   BDLIVE[r.index] = []; if (r.outdoor) { BACKDROP[r.index] = null; AOL[r.index] = null; return; }
   const b = IB(r.w, r.h), rr = mulberry32(r.id * 977 + 5), used = [], live = BDLIVE[r.index], a = r.area, nm = r.name;
-  if (MURALS[nm] !== undefined) { let s = findSpot(r, 8, 4, rr, used, { floor: true }) || findSpot(r, 8, 3, rr, used, {}); if (s) bdMural(b, s[0], s[1], MURALS[nm]); }
+  if (MURALS[nm] !== undefined) { let s = findSpot(r, 8, 4, rr, used, { floor: true }) || findSpot(r, 8, 3, rr, used, {}); if (s) { bdMural(b, s[0], s[1], MURALS[nm]); if (typeof MURAL_AT !== 'undefined') MURAL_AT[r.index] = { x: r.x + s[0], y: r.y + s[1], kind: MURALS[nm] }; } }
   if (nm === 'Sunken Archive') for (let k = 0; k < 7; k++) { const w = 2 + (k % 2), s = findSpot(r, w, 4, rr, used, { floor: true }); if (s) bdShelf(b, s[0] + 2, s[1] + 4, w * TILE - 4, 60, r.id * 31 + k, k % 3 === 2); }
   if (nm === 'Sluice Tower' || nm === 'Cistern' || nm === 'Waterfall Shaft') {
     for (let k = 0; k < (nm === 'Waterfall Shaft' ? 1 : 3); k++) { const R = 18 + Math.floor(rr() * 16), tl = Math.ceil(R * 2 / TILE), s = findSpot(r, tl, tl, rr, used, {}); if (s) live.push({ kind: 'gear', x: s[0] + R, y: s[1] + R, R, sp: (k % 2 ? -1 : 1) * (0.004 + rr() * 0.006), teeth: 8 + Math.floor(R / 4) }); }
@@ -5156,6 +5157,7 @@ function buildBackdrop(r) {
   if (a === 'tunnels') for (let k = 0; k < 3; k++) { const s = findSpot(r, 6, 4, rr, used, { floor: true }); if (!s) continue; const x = s[0] + 4, top = s[1] + 6, w = 6 * TILE - 14; for (let y = top; y < s[1] + 4 * TILE; y++) for (const px0 of [x, x + w - 6]) for (let j = 0; j < 6; j++) ip(b, px0 + j, y, j < 2 ? K.E2 : j > 4 ? K.OUT : K.E1); for (let xx = -3; xx < w + 3; xx++) for (let j = 0; j < 6; j++) ip(b, x + xx, top + j, j < 2 ? K.E3 : j > 4 ? K.OUT : K.E1); live.push({ kind: 'lantern', x: x + (w >> 1), y: top + 14 }); for (let j = 6; j < 12; j++) ip(b, x + (w >> 1), top + j, K.OUT); }
   // hanging vines that sway from ceilings
   let vines = 0; for (let tries = 0; tries < 80 && vines < (a === 'crystal' ? 2 : 6); tries++) { const tx = r.tx + 1 + Math.floor(rr() * (r.tw - 2)), ty = r.ty + 1 + Math.floor(rr() * (r.th - 3)); if (tSolidB(tx, ty) && tEmptyB(tx, ty + 1) && tEmptyB(tx, ty + 2)) { live.push({ kind: 'vine', x: (tx - r.tx) * TILE + 8, y: (ty + 1 - r.ty) * TILE, len: 18 + Math.floor(rr() * 40), ph: rr() * 6, root: a === 'tunnels' }); vines++; } }
+  if (typeof storyProps === 'function') storyProps(r, b, rr, used);
   BACKDROP[r.index] = b;
   // contact shadows in corners and under ledges (baked dither, applied over the background each frame)
   const W = r.w, H = r.h, S = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) S[y * W + x] = solidPx(r.x + x, r.y + y);
@@ -5506,6 +5508,497 @@ function drawLoopMap(mx, my) {
   LOOPDATA.beds.forEach(([tx, ty, h, s, ri], i) => { if (G.visited.has(ri)) mark(tx, ty, G.planted.has(i) ? K.F4 : K.E3); });
   if (G.gifts.has('mother') && blink) for (const r of ROOMS) if (G.visited.has(r.index)) for (const s of r.secrets) if (!s.found && s.tiles.length) { const k = s.tiles[s.tiles.length >> 1]; mark(k % WW, Math.floor(k / WW), K.C2); }
 }
+// ---------------- STORY PASS (v12): the Gardeners' Pact told in the game ----------------
+// scene engine (letterbox cutscenes + talk boxes with portraits), grandmother at the shrines and her secret,
+// the Keepers' past lives, the vow carved on the shrines, mural flashbacks, the Lamplighters and Marshal Oswin,
+// the Heartwood's voice, Rowan's diary and growing sash, story signs in the ruins, item lore, two endings.
+const PALP = PAL.map(c => packRGB(c[0], c[1], c[2]));
+function upx(x, y, i) { if (i && x >= 0 && y >= 0 && x < VIEW_W && y < VIEW_H) FB[y * VIEW_W + x] = PALP[i]; }
+function storyOn() { return G.mode === 'play' && !window.__noStory; }
+function wrapText(s, w) { const out = []; let line = ''; for (const word of s.split(' ')) { const t = line ? line + ' ' + word : word; if (textW(t) > w && line) { out.push(line); line = word; } else line = t; } if (line) out.push(line); return out; }
+function garble(s, c) { let o = ''; for (let i = 0; i < s.length; i++) { const ch = s[i]; o += ch !== ' ' && ch !== '.' && hash2(i, s.length, 7) > c ? '.' : ch; } return o; }
+
+// ---------------- the script ----------------
+const SPEAKER = { ROWAN: 'ROWAN', GRAN: 'GRANDMOTHER', HW: 'THE HEARTWOOD', OSWIN: 'MARSHAL OSWIN', LAMP: 'A LAMPLIGHTER', STONE: 'THE SHRINE STONE', MEM: 'A MEMORY', DIARY: "ROWAN'S DIARY", NARR: 'HALVANE, LONG AGO', TALE: 'THIS SPRING',
+  BRAM: 'BRAM, HEAD GARDENER', ILSE: 'SISTER ILSE', MAREN: 'MAREN OF THE SLUICES', COLE: 'COLE OF THE HEARTHS',
+  thornback: 'THORNBACK', mother: 'THE DUSK MOTHER', coil: 'THE DROWNED COIL', warden: 'WARDEN OF ASH' };
+const VOW = ['WE WHO WEAR THE RED SASH', 'KNEEL BEFORE THE HEARTWOOD', 'AND ASK IT FOR RAIN.', 'WE TAKE ONLY WHAT WE NEED.', 'WE RETURN ONE SEED EACH SPRING.', 'WE KEEP THE SLUICES OPEN', 'AND OUR FIRES SMALL,', 'SO THE CITY AND THE FOREST LIVE AS ONE.'];
+const OPENING = [
+  ['TALE', "ROWAN'S GRANDMOTHER DIED IN THE SPRING. SHE LEFT A RED SASH, A GNARLED STAFF AND ONE LAST WISH."],
+  ['GRAN', 'GO TO THE OLD CITY, ROWAN. FIND THE HEARTWOOD. TELL IT WE ARE SORRY.', { sep: 1 }],
+  ['GRAN', 'THE GARDENERS MADE A PROMISE THERE. WE BROKE IT. SOMEONE HAS TO MEND IT.', { sep: 1 }],
+  ['ROWAN', "I'M HERE, GRAN. HALVANE... IT'S ALL TREES NOW."],
+  ['ROWAN', 'THE SHRINES FIRST. YOU ALWAYS SAID THE SHRINES REMEMBER.'],
+];
+const GRAN_BEATS = [
+  [['GRAN', 'ROWAN. YOU CAME. I KNEW THE SASH WOULD FIND ITS WAY HOME.'], ['ROWAN', "GRAN? BUT YOU'RE..."], ['GRAN', 'NOT QUITE HERE, CHILD. THE SHRINES REMEMBER ME, SO HERE I AM. REST, AND OFFER YOUR SEEDS.']],
+  [['GRAN', 'THE FOUR KEEPERS WERE OUR FRIENDS ONCE. BE GENTLE WITH THEM, EVEN WHEN THEY ARE NOT GENTLE WITH YOU.']],
+  [['GRAN', 'MIND THE LAMPLIGHTERS. OSWIN WAS A KIND BOY ONCE. FEAR MADE HIM HARD, AND FIRE MADE HIM PROUD.']],
+  [['GRAN', 'EVERY SPRING WE KNELT HERE AND GAVE ONE SEED. ONE. IT WAS NEVER MUCH TO ASK.'], ['ROWAN', 'THEN WHY DID EVERYONE STOP?'], ['GRAN', '...ASK ME AGAIN WHEN THE KEEPERS ARE RESTING.']],
+  [['GRAN', 'YOU CLIMB LIKE YOUR MOTHER DID. SHE LOVED THE HIGH TERRACES IN THE RAIN.']],
+];
+const TWIST = [
+  ['GRAN', 'THREE KEEPERS AT PEACE. THEN YOU HAVE EARNED THE TRUTH, ROWAN.'],
+  ['GRAN', 'THE LAST SPRING, THE COUNCIL CALLED THE OFFERINGS FOOLISH. I DID NOT BELIEVE THEM.', { sep: 1 }],
+  ['GRAN', 'BUT YOUR MOTHER WAS NEW IN MY ARMS, AND THE STORES WERE EMPTY. SO I KEPT THE SEED.', { sep: 1 }],
+  ['GRAN', 'I WAS THE FIRST TO BREAK THE PACT. THE OTHERS ONLY FOLLOWED ME.'],
+  ['ROWAN', 'YOU KEPT IT? ALL THIS TIME?'],
+  ['GRAN', 'IT IS SEWN INTO THE SASH YOU WEAR. TAKE IT TO THE WATCHTOWER ALTAR, AND GIVE IT BACK FOR ME.'],
+];
+const GRAN_AFTER = [
+  [['GRAN', 'THANK YOU FOR STILL LISTENING TO AN OLD WOMAN, ROWAN.']],
+  [['GRAN', 'THE WATCHTOWER ALTAR WAITS. SO DOES OSWIN, I FEAR. HE WILL NOT LET THE FOREST WIN WITHOUT A FIGHT.']],
+  [['GRAN', 'WHATEVER YOU CHOOSE AT THE END, I AM PROUD OF YOU.']],
+];
+const KEEPER_STORY = {
+  thornback: { past: 'BRAM', mural: 1, intro: ['ONCE BRAM, HEAD GARDENER OF THE GROVES', '...THE GROVES... I PRUNED THEM FOR FORTY YEARS... WHY DID NO ONE COME BACK...'],
+    mem: ['BRAM KNEELS IN THE GROVES WITH A SEED IN HIS PALM, AND LAUGHS AS THE FIRST RAIN FALLS.', 'ONE SEED A SPRING, LITTLE ONES. THAT IS ALL THE FOREST ASKS OF US.'],
+    diary: "THORNBACK WAS A GARDENER. HE WASN'T ANGRY. HE WAS WAITING FOR SOMEONE TO COME BACK." },
+  mother: { past: 'ILSE', mural: 3, intro: ['ONCE SISTER ILSE, WHO TENDED THE SHRINES', 'HUSH. THE CANDLES ARE OUT. THE SHRINES ARE COLD. WHO WILL TEND THEM NOW?'],
+    mem: ['ILSE LIGHTS A CANDLE AT EVERY SHRINE, EVERY NIGHT, LONG AFTER THE OFFERINGS STOP.', 'IF NO ONE ELSE REMEMBERS THE PACT, THEN I WILL.'],
+    diary: "ILSE KEPT THE CANDLES LIT FOR YEARS, ALL ON HER OWN. I'LL LIGHT THEM AGAIN." },
+  coil: { past: 'MAREN', mural: 0, intro: ['ONCE MAREN, KEEPER OF THE SLUICES', 'I CLOSED THE GATES. THEY TOLD ME TO. I CLOSED THEM ALL... AND THE WATER NEVER FORGAVE ME.'],
+    mem: ['MAREN STANDS AT THE SLUICE WHEEL WHILE THE COUNCIL SHOUTS. HER HANDS SHAKE AS SHE TURNS IT SHUT.', 'FORGIVE ME. THE FOREST WILL HAVE NOT ONE DROP MORE.'],
+    diary: "MAREN DIDN'T WANT TO SEAL THE SLUICES. NOBODY TELLS YOU THAT PART OF THE STORY." },
+  warden: { past: 'COLE', mural: 2, intro: ['ONCE COLE, MASTER OF THE HEARTHS', 'THE FIRES MUST BURN. THE FOREST MUST NOT COME IN. THOSE WERE MY ORDERS.'],
+    mem: ['COLE FEEDS THE GREAT FIRES ON THE CITY WALL. THE SMOKE HIDES THE HEARTWOOD FROM VIEW.', 'IF WE CANNOT SEE IT, WE NEED NOT FEAR IT.'],
+    diary: 'THE FIRES ARE OUT NOW. COLE CAN REST. ONLY THE PACT IS LEFT TO MEND.' },
+};
+const HW_VOICE = ['ROWAN. ONE KEEPER SLEEPS. I CAN SEE YOU NOW.', 'TWO KEEPERS AT PEACE. MY ROOTS REMEMBER THE RAIN.', 'THREE. CHILD OF THE GARDENERS, BRING ME WHAT WAS KEPT.', 'FOUR. COME TO THE WATCHTOWER, ROWAN. LET US BEGIN AGAIN.'];
+const MURAL_TEXT = [
+  ['THE LONG THIRST. NO RAIN FELL ON HALVANE FOR SEVEN YEARS.', 'THE WELLS RAN DRY, THE GARDENS TURNED TO DUST, AND THE CITY PRAYED TO STONE GODS WHO NEVER ANSWERED.'],
+  ['THE PACT. THE RED-SASHED GARDENERS WALKED INTO THE FOREST AND KNELT BEFORE THE HEARTWOOD.', 'RAIN FOR THE CITY. ONE SEED RETURNED AT THE SHRINES EACH SPRING. THAT WAS ALL IT ASKED.'],
+  ['THE BREAKING. THE CITY GREW RICH, AND RICH CITIES FORGET.', 'THE COUNCIL STOPPED THE OFFERINGS, SEALED THE SLUICES AND LIT FIRES ALONG THE WALLS TO KEEP THE FOREST OUT.'],
+  ['THE KEEPERS. FOUR GARDENERS STAYED AT THEIR POSTS WHILE THE FOREST CAME BACK FOR THE CITY.', 'THE BROKEN PACT TWISTED THEM INTO WHAT YOU SEE NOW. THEY ARE STILL WAITING.'],
+  ['THE RENEWAL. THE OLD STORIES PROMISED THAT ONE DAY A GARDENER WOULD COME BACK.', 'ONE SEED, GIVEN FREELY. THE HEARTWOOD WOULD FORGIVE THE REST.'],
+];
+const ITEM_LORE = {
+  R: [['LORE_R', 'THE GARDENERS\' GRAPPLE: A HOOK OF LIVING LIGHT, GROWN FROM A HEARTWOOD ROOT. IT ALWAYS FINDS SOMETHING TO HOLD.'], ['OSWIN', 'THE RELIC! BRING IT TO ME, CHILD, AND I MIGHT LET YOU WALK OUT OF HERE.', { far: 1 }], ['ROWAN', 'NO. IT BELONGS TO THE GARDENERS.']],
+  D: [['LORE_D', 'THE WIND FEATHER: DROPPED BY THE GREAT BIRDS THAT ONCE CARRIED SEEDS OVER THE CITY WALLS.']],
+  Q: [['LORE_Q', 'THE WIND SASH: WORN BY THE FASTEST GARDENERS, WHO RAN SEEDS FROM SHRINE TO SHRINE BEFORE THE SUN CAME UP.']],
+  H: [['LORE_H', 'A RELIC SHARD: A CHIP OF THE HEARTWOOD\'S CRYSTAL HEART. HOLD IT CLOSE AND IT BEATS, VERY SOFTLY.']],
+  T: [['LORE_T', 'CITY GOLD, HOARDED IN THE RICH YEARS. THE SHRINES TURN IT BACK INTO SEED.']],
+};
+const LAMP_MEET = [
+  ['OSWIN', 'A RED SASH. I THOUGHT WE HAD BURNED THE LAST OF THOSE.', { far: 1 }],
+  ['OSWIN', 'GO HOME, CHILD. THE FOREST TOOK MY CITY, AND MY LAMPLIGHTERS ARE TAKING IT BACK, ONE ROOT AT A TIME.', { far: 1 }],
+  ['ROWAN', "IT WAS NEVER YOURS TO TAKE. AND YOU CAN'T BURN A PROMISE."],
+];
+const FINALE_A = [
+  ['OSWIN', 'SO IT ENDS HERE, AT THE OLD ALTAR. THE LAST GARDENER, AND THE LAST LAMPLIGHTER.'],
+  ['OSWIN', 'ONE MORE FIRE AND THE HEARTWOOD BURNS. THEN NO ONE WILL EVER BE AFRAID OF THE FOREST AGAIN.'],
+  ['ROWAN', "THEN YOU'LL HAVE TO GET PAST ME."],
+];
+const FINALE_B = [
+  ['OSWIN', '...MY FATHER LIT THE FIRST FIRE ON THE WALL. I ONLY KEPT IT BURNING.'],
+  ['ROWAN', 'THEN LET IT GO OUT, OSWIN. GO HOME. THE RAIN IS COMING BACK.'],
+  ['OSWIN', '...RAIN. I HAVE NOT SEEN RAIN IN THIS CITY SINCE I WAS A BOY.'],
+];
+const ROLES = { STAY: 0, LEAVE: 1 };
+
+// ---------------- state ----------------
+function storyNew() {
+  G.scene = null; G.sceneQ = []; G.sf = new Set(); G.shrineSeen = []; G.vow = new Set(); G.memories = new Set(); G.granI = 0; G.granJ = 0;
+  G.finale = null; G.endChoice = null; G.oswin = null; G.fleers = []; G.storyPrevUp = false; G.seedGlow = false; G.diary = []; G.sceneTap = false; G.scPrev = {};
+}
+const _playNewGameS = playNewGame;
+playNewGame = function () { _playNewGameS(); storyNew(); };
+function sashN() { return 8 + 2 * (G.minis ? G.minis.size : 0); }
+const _newLookS = newLook;
+newLook = function (p) { const L = _newLookS(p); if (G.minis && sashN() > 8) { const q = L.scarf.pts[0]; L.scarf = chain(sashN(), q.x, q.y, 2.2); } return L; };
+function heartBoost() { return G.minis ? Math.min(1, G.minis.size * 0.22 + (G.finale === 'done' ? 0.2 : 0)) : 0; }
+const SHRINE_IDS = () => ITEMS.filter(i => i.type === 'S').map(i => i.id);
+
+// ---------------- scene engine ----------------
+function playScene(sc) { if (!storyOn()) { if (sc.onEnd) sc.onEnd(); return; } G.sceneQ.push(sc); }
+function sceneStart(sc) {
+  sc.i = 0; sc.ch = 0; sc.bar = sc.bars ? 0 : 1; sc.t = 0; sc.lines = sc.lines.map(l => Array.isArray(l) ? { who: l[0], t: l[1], o: l[2] || {} } : l);
+  for (const l of sc.lines) if (l.o.voice !== undefined) l.t = garble(l.t, l.o.voice);
+  G.scene = sc; G.scPrev = { jump: true, attack: true, up: true, down: true }; G.sceneTap = false;
+  sfx(sc.sfx || (sc.bars ? 'chime' : 'map')); if (sc.music) musicSetTheme(sc.music);
+}
+function sceneStep(inp) {
+  const sc = G.scene; sc.t++; sc.bar = Math.min(1, sc.bar + 0.07);
+  const L = sc.lines[sc.i], len = L.t.length; if (sc.bar >= 1) sc.ch = Math.min(len, sc.ch + 1.7);
+  const P = G.scPrev, ok = (inp.jump && !P.jump) || (inp.attack && !P.attack) || G.sceneTap, up = inp.up && !P.up, dn = inp.down && !P.down;
+  G.scPrev = { jump: inp.jump, attack: inp.attack, up: inp.up, down: inp.down }; G.sceneTap = false;
+  updateParticles(G); for (const e of G.enemies) if (e.flash > 0) e.flash--; if (G.corpses.length) G.corpses = G.corpses.filter(c => ++c.t < 24);
+  const last = sc.i === sc.lines.length - 1;
+  if (last && sc.choice && sc.ch >= len) { const n = sc.choice.opts.length; if (up || dn) { sc.choice.sel = (sc.choice.sel + (up ? -1 : 1) + n) % n; sfx('tick'); } if (ok && sc.t > 16) { sfx('buy'); sceneEnd(sc.choice.sel); } return; }
+  if (ok && sc.t > 6) { if (sc.ch < len) sc.ch = len; else if (last) sceneEnd(-1); else { sc.i++; sc.ch = 0; sfx('tick'); } }
+}
+function sceneEnd(pick) {
+  const sc = G.scene; G.scene = null; menuDone();
+  if (sc.music && !sc.keepMusic && G.mode === 'play') musicSetTheme(G.mini && !G.mini.dead ? 'boss' : ROOMS[G.room].area);
+  if (pick >= 0 && sc.onPick) sc.onPick(pick); if (sc.onEnd) sc.onEnd();
+}
+function sceneMove(d) { const sc = G.scene; if (!sc || !sc.choice || sc.i !== sc.lines.length - 1) return; const n = sc.choice.opts.length; sc.choice.sel = (sc.choice.sel + d + n) % n; sfx('tick'); }
+function sceneSkip() { const sc = G.scene; if (!sc) return; if (sc.choice) { sc.i = sc.lines.length - 1; sc.ch = sc.lines[sc.i].t.length; return; } sceneEnd(-1); }
+function sceneTapAt(y) {
+  const sc = G.scene; if (!sc) return;
+  if (sc.choice && sc.i === sc.lines.length - 1 && sc.ch >= sc.lines[sc.i].t.length) { const n = sc.choice.opts.length, y0 = 150 - n * 11; const i = Math.floor((y - y0 - 6) / 11); if (i >= 0 && i < n) { if (sc.choice.sel === i) G.sceneTap = true; else { sc.choice.sel = i; sfx('tick'); } } return; }
+  G.sceneTap = true;
+}
+function sceneStrip() {
+  const sc = G.scene, ch = sc.choice && sc.i === sc.lines.length - 1, pad = G.lastDevice === 'pad', touch = G.lastDevice === 'touch';
+  if (touch) return ch ? 'TAP A CHOICE, THEN TAP IT AGAIN' : 'TAP FOR THE NEXT LINE';
+  if (pad) return ch ? 'UP AND DOWN TO CHOOSE   A TO DECIDE' : 'A NEXT LINE   MENU SKIP';
+  return ch ? 'UP AND DOWN TO CHOOSE   SPACE TO DECIDE' : 'SPACE OR J NEXT LINE   ESC SKIP';
+}
+
+// ---------------- portraits (30 x 30, drawn in code) ----------------
+function porEll(ox, oy, cx, cy, rx, ry, c) { for (let y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) if ((x * x) / (rx * rx + 0.3) + (y * y) / (ry * ry + 0.3) <= 1) upx(ox + cx + x, oy + cy + y, c); }
+function porRect(ox, oy, x0, y0, x1, y1, c) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) upx(ox + x, oy + y, c); }
+function porLine(ox, oy, x0, y0, x1, y1, c) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (let k = 0; k <= n; k++) upx(ox + Math.round(x0 + (x1 - x0) * k / n), oy + Math.round(y0 + (y1 - y0) * k / n), c); }
+function sepiaRect(x0, y0, w, h) {
+  for (let y = Math.max(0, y0); y < Math.min(VIEW_H, y0 + h); y++) for (let x = Math.max(0, x0); x < Math.min(VIEW_W, x0 + w); x++) {
+    const k = y * VIEW_W + x, c = FB[k], l = ((c & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + ((c >> 16) & 255) * 0.11);
+    FB[k] = packRGB(Math.min(255, l * 1.05 + 28) | 0, Math.min(255, l * 0.86 + 16) | 0, Math.min(255, l * 0.62 + 4) | 0);
+  }
+}
+function drawPortrait(who, ox, oy, t) {
+  const E = (cx, cy, rx, ry, c) => porEll(ox, oy, cx, cy, rx, ry, c), R = (a, b, c2, d, c) => porRect(ox, oy, a, b, c2, d, c), Ln = (a, b, c2, d, c) => porLine(ox, oy, a, b, c2, d, c), P = (x, y, c) => upx(ox + x, oy + y, c);
+  const blink = (t % 200) < 7;
+  const face = (hair, skin, shade, sash) => { // a plain human face (Rowan and the gardeners of memory)
+    E(15, 12, 10, 9, hair); E(15, 15, 6, 7, skin); for (let y = 9; y < 23; y++) for (let x = 18; x < 22; x++) if (((x - 15) ** 2) / 37 + ((y - 15) ** 2) / 50 <= 1) P(x, y, shade);
+    E(15, 8, 9, 4, hair); P(8, 11, hair); P(9, 13, hair); P(22, 12, hair); P(21, 14, hair);
+    if (blink) { Ln(11, 16, 13, 16, K.E1); Ln(17, 16, 19, 16, K.E1); } else { R(12, 15, 12, 16, K.OUT); R(18, 15, 18, 16, K.OUT); P(12, 15, K.WH); P(18, 15, K.WH); }
+    P(15, 18, shade); Ln(14, 20, 16, 20, K.R0);
+    if (sash) { R(7, 23, 23, 29, K.R1); Ln(7, 23, 23, 23, K.SC); Ln(9, 26, 21, 26, K.R0); E(20, 25, 2, 2, K.R0); R(24, 24, 28, 27, K.R1); }
+  };
+  R(0, 0, 29, 29, K.D1);
+  if (who === 'ROWAN') { face(K.E2, K.SK1, K.SK0, true); P(12, 6, K.E4); P(13, 6, K.E4); P(17, 7, K.E3); }
+  else if (who === 'GRAN') {
+    for (let y = 0; y < 30; y++) for (let x = 0; x < 30; x++) if (bayer(x, y) < 0.5 - Math.hypot(x - 15, y - 14) / 30) P(x, y, K.W1);
+    E(15, 27, 11, 5, K.W2); E(15, 12, 8, 7, K.S6); E(15, 5, 4, 3, K.S5); E(15, 15, 6, 7, K.MIST); for (let y = 9; y < 23; y++) for (let x = 18; x < 22; x++) if (((x - 15) ** 2) / 37 + ((y - 15) ** 2) / 50 <= 1) P(x, y, K.W3);
+    Ln(11, 15, 13, 16, K.W1); Ln(17, 16, 19, 15, K.W1); Ln(13, 20, 17, 20, K.W1); P(12, 18, K.W3); P(18, 18, K.W3);
+    Ln(5, 23, 24, 29, K.R1); Ln(6, 23, 25, 29, K.R1); Ln(5, 24, 23, 29, K.R0);
+    for (let k = 0; k < 3; k++) { const a = t * 0.04 + k * 2.1; P(15 + Math.round(Math.cos(a) * 12), 14 + Math.round(Math.sin(a) * 11), K.C3); }
+  }
+  else if (who === 'HW') {
+    R(0, 0, 29, 29, K.F0); E(15, 27, 9, 6, K.E1);
+    R(9, 10, 21, 29, K.E1); for (const x of [11, 16, 19]) for (let y = 11; y < 29; y += 2) P(x, y, K.E0); Ln(9, 10, 9, 29, K.E0); Ln(21, 10, 21, 29, K.E2);
+    for (const [cx, cy, r] of [[7, 7, 6], [15, 4, 7], [23, 7, 6], [11, 10, 4], [19, 10, 4]]) { E(cx, cy, r, r - 1, K.F2); P(cx - 2, cy - 2, K.F4); P(cx - 1, cy - 2, K.F3); }
+    const glow = 0.5 + 0.5 * Math.sin(t * 0.08); const ec = glow > 0.5 ? K.MIST : K.W3; R(12, 15, 13, 16, ec); R(17, 15, 18, 16, ec); P(11, 16, K.W2); P(19, 16, K.W2);
+    E(15, 21, 2, 1, K.E0); E(15, 26, 2, 2, glow > 0.3 ? K.W3 : K.W2); P(15, 25, K.MIST);
+  }
+  else if (who === 'OSWIN' || who === 'LAMP') {
+    const os = who === 'OSWIN'; const fl = 0.5 + 0.5 * Math.sin(t * 0.3) * Math.sin(t * 0.13);
+    for (let y = 14; y < 30; y++) for (let x = 18; x < 30; x++) if (bayer(x, y) < 0.55 - Math.hypot(x - 26, y - 23) / 16) P(x, y, K.G0);
+    R(5, 22, 25, 29, os ? K.S1 : K.S2); Ln(5, 22, 25, 22, os ? K.G1 : K.S3);
+    if (os) { R(15, 24, 15, 24, K.G1); R(15, 27, 15, 27, K.G1); R(9, 3, 21, 7, K.S0); R(6, 8, 24, 8, K.S0); Ln(9, 7, 21, 7, K.R0); E(15, 14, 5, 6, K.SK0); E(15, 19, 5, 4, K.S4); E(15, 20, 3, 2, K.S3); Ln(13, 12, 14, 12, K.S1); Ln(16, 12, 17, 12, K.S1); P(13, 13, K.G3); P(17, 13, K.G3); Ln(11, 10, 12, 15, K.SK1); }
+    else { E(15, 12, 8, 9, K.S2); E(15, 15, 5, 6, K.OUT); P(13, 14, K.G3); P(17, 14, K.G3); Ln(9, 6, 15, 3, K.S3); }
+    R(24, 19, 27, 24, K.OUT); R(25, 20, 26, 23, fl > 0.4 ? K.G3 : K.G2); Ln(25, 18, 26, 18, K.S3);
+  }
+  else if (who === 'STONE') { R(0, 0, 29, 29, K.S0); R(7, 3, 22, 28, K.S3); Ln(7, 3, 22, 3, K.S5); Ln(7, 3, 7, 28, K.S4); Ln(22, 3, 22, 28, K.S1); Ln(7, 28, 22, 28, K.S1); for (let y = 7; y < 26; y += 3) for (let x = 10; x < 20; x++) if (hash2(x, y, 3) < 0.7) P(x, y, (t >> 4) % 6 === y % 6 ? K.G3 : K.G1); for (let x = 7; x < 23; x++) if (hash2(x, 1, 9) < 0.5) P(x, 3, K.F3); }
+  else if (who === 'DIARY') { R(0, 0, 29, 29, K.E0); R(4, 8, 14, 24, K.S6); R(16, 8, 26, 24, K.S6); R(15, 7, 15, 25, K.E2); for (let y = 11; y < 23; y += 3) { Ln(6, y, 12, y, K.S3); Ln(18, y, 24, y, K.S3); } Ln(20, 6, 20, 28, K.R1); Ln(4, 25, 26, 25, K.E1); }
+  else if (who === 'NARR' || who === 'MEM' || who === 'TALE') { R(0, 0, 29, 29, K.E0); E(15, 15, 10, 10, K.E1); E(15, 15, 8, 8, K.D1); for (const [cx, cy, r] of [[11, 11, 3], [15, 9, 3], [19, 11, 3]]) E(cx, cy, r, r, K.F2); R(14, 13, 16, 22, K.E2); P(15, 18, K.W3); if (who === 'MEM') sepiaRect(ox, oy, 30, 30); }
+  else if (who === 'thornback') { R(0, 0, 29, 29, K.F0); E(16, 18, 12, 8, K.F1); for (let k = 0; k < 6; k++) Ln(7 + k * 4, 12 - (k % 2) * 2, 8 + k * 4, 7 - (k % 2) * 2, K.R1); E(7, 19, 5, 4, K.F2); P(5, 18, K.R2); P(5, 20, K.W3); P(5, 21, K.W2); }
+  else if (who === 'mother') { R(0, 0, 29, 29, K.D2); E(8, 14, 7, 10, K.C1); E(22, 14, 7, 10, K.C1); E(8, 12, 3, 4, K.C2); E(22, 12, 3, 4, K.C2); E(15, 16, 3, 9, K.S1); E(15, 10, 3, 3, K.MIST); P(14, 10, K.C3); P(16, 10, K.C3); Ln(14, 7, 11, 2, K.S3); Ln(16, 7, 19, 2, K.S3); P(15, 12, K.W3); }
+  else if (who === 'coil') { R(0, 0, 29, 29, K.W0); for (let y = 4; y < 30; y += 5) for (let x = 0; x < 30; x++) if (((x + y + (t >> 3)) % 9) < 3) P(x, y, K.W1); E(15, 16, 10, 7, K.W1); E(13, 14, 6, 3, K.W2); E(19, 15, 3, 3, K.W3); P(19, 15, K.OUT); P(20, 14, K.WH); Ln(6, 20, 24, 20, K.W0); Ln(8, 9, 5, 4, K.W2); Ln(22, 9, 25, 4, K.W2); P(19, 19, K.W3); }
+  else if (who === 'warden') { R(0, 0, 29, 29, K.D1); R(8, 5, 22, 27, K.S2); Ln(8, 5, 22, 5, K.S4); Ln(10, 9, 13, 14, K.OUT); Ln(19, 18, 21, 24, K.OUT); R(11, 13, 13, 14, (t >> 3) & 1 ? K.R2 : K.G2); R(17, 13, 19, 14, (t >> 3) & 1 ? K.R2 : K.G2); for (let k = 0; k < 4; k++) P(4 + ((k * 7 + (t >> 2)) % 22), 28 - ((t + k * 13) % 26), K.R2); }
+  else if (who === 'BRAM' || who === 'ILSE' || who === 'MAREN' || who === 'COLE') { face(who === 'ILSE' ? K.S5 : who === 'MAREN' ? K.E1 : who === 'COLE' ? K.S2 : K.E3, K.SK1, K.SK0, true); if (who === 'BRAM') E(15, 20, 4, 2, K.S4); sepiaRect(ox, oy, 30, 30); }
+  else if (who.indexOf('LORE_') === 0) { const ty = who[5]; R(0, 0, 29, 29, K.D1);
+    if (ty === 'R') { for (let a = 0; a < 40; a++) { const an = a / 40 * Math.PI * 2; P(15 + Math.round(Math.cos(an) * 8), 15 + Math.round(Math.sin(an) * 8), K.G2); } E(15, 15, 3, 3, K.C3); P(14, 14, K.WH); }
+    if (ty === 'D') { for (let k = 0; k < 16; k++) { P(8 + k, 24 - k, K.MIST); P(8 + k, 23 - k, K.WH); if (k > 3) Ln(8 + k, 24 - k, 10 + k, 25 - k, K.S5); } }
+    if (ty === 'Q') { for (let k = 0; k < 20; k++) { const y = 15 + Math.round(Math.sin(k * 0.5 + t * 0.1) * 4); P(5 + k, y, K.C2); P(5 + k, y + 1, K.C1); } }
+    if (ty === 'H') { for (let y = -8; y <= 8; y++) { const w = 5 - Math.abs(y) * 5 / 8; for (let x = -w; x <= w; x++) P(15 + Math.round(x), 15 + y, x < 0 ? K.R2 : K.R1); } P(13, 11, K.WH); }
+    if (ty === 'T') { for (const [cx, cy] of [[11, 18], [18, 18], [15, 13]]) { E(cx, cy, 4, 3, K.G1); E(cx, cy - 1, 3, 2, K.G2); P(cx - 1, cy - 2, K.G3); } }
+  }
+  // frame
+  for (let k = 0; k < 30; k++) { upx(ox + k, oy, K.S3); upx(ox + k, oy + 29, K.S1); upx(ox, oy + k, K.S2); upx(ox + 29, oy + k, K.S1); }
+  upx(ox, oy, K.G2); upx(ox + 29, oy, K.G2); upx(ox, oy + 29, K.G2); upx(ox + 29, oy + 29, K.G2);
+}
+
+// ---------------- the mural picture for flashbacks (the carved relief, shown large and sepia) ----------------
+const MURAL_PIC = [];
+function muralPic(kind) { if (!MURAL_PIC[kind]) { const b = IB(MURAL_W + 4, MURAL_H + 4); bdMural(b, 2, 2, kind); MURAL_PIC[kind] = b; } return MURAL_PIC[kind]; }
+function drawMuralBig(kind, cx, y) {
+  const b = muralPic(kind), W = b.w * 2, H = b.h * 2, x0 = Math.round(cx - W / 2);
+  for (let yy = -3; yy < H + 3; yy++) for (let xx = -3; xx < W + 3; xx++) { const edge = xx < 0 || yy < 0 || xx >= W || yy >= H; const sx = x0 + xx, sy = y + yy; if (sx < 0 || sy < 0 || sx >= VIEW_W || sy >= VIEW_H) continue;
+    if (edge) { FB[sy * VIEW_W + sx] = PALP[(xx + yy) & 1 ? K.E1 : K.E0]; continue; }
+    const v = b.d[(yy >> 1) * b.w + (xx >> 1)]; let l;
+    if (v) { const c = PAL[v & 63]; l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; } else l = 150 + bayer(sx, sy) * 18 - Math.hypot(xx - W / 2, yy - H / 2) * 0.25;
+    FB[sy * VIEW_W + sx] = packRGB(Math.min(255, l * 1.05 + 30) | 0, Math.min(255, l * 0.86 + 18) | 0, Math.min(255, l * 0.6 + 6) | 0); }
+}
+
+// ---------------- drawing a scene ----------------
+function drawScene() {
+  const sc = G.scene; if (!sc) return; const L = sc.lines[sc.i], t = G.frame;
+  if (L.o.sep) { sepiaRect(0, 0, VIEW_W, VIEW_H); for (let y = 0; y < VIEW_H; y++) for (let x = 0; x < VIEW_W; x++) { const d = Math.hypot((x - VIEW_W / 2) / VIEW_W, (y - VIEW_H / 2) / VIEW_H); if (d > 0.36 && bayer(x, y) < (d - 0.36) * 3.2) FB[y * VIEW_W + x] = PALP[K.E0]; } }
+  if (L.o.mural !== undefined) drawMuralBig(L.o.mural, VIEW_W / 2, 30);
+  // letterbox bars slide in for cutscenes
+  const bh = Math.round(24 * sc.bar), bb = Math.round(58 * sc.bar);
+  if (sc.bars) { for (let y = 0; y < bh; y++) for (let x = 0; x < VIEW_W; x++) FB[y * VIEW_W + x] = PALP[K.OUT]; for (let y = VIEW_H - bb; y < VIEW_H; y++) for (let x = 0; x < VIEW_W; x++) FB[y * VIEW_W + x] = PALP[K.OUT]; }
+  if (sc.bar < 1) return;
+  // the talk box
+  const x = 8, w = VIEW_W - 16, h = 46, y = VIEW_H - 9 - h - 2;
+  if (!sc.bars) panel(x, y, w, h); else { for (let xx = x; xx < x + w; xx++) upx(xx, y, K.S1); }
+  const por = L.who; drawPortrait(por, x + 7, y + 8, t);
+  const diary = por === 'DIARY', voice = L.o.voice !== undefined;
+  let name = SPEAKER[por] || (por.indexOf('LORE_') === 0 ? 'LORE' : por); if (L.o.far) name += ' (FROM THE DARK)'; if (por === 'GRAN' && L.o.sep) name = 'GRANDMOTHER, LAST SPRING';
+  text(name, x + 44, y + 7, voice ? K.W3 : diary ? K.G2 : por === 'OSWIN' || por === 'LAMP' ? K.R2 : K.G3, K.OUT);
+  const lines = wrapText(L.t, w - 56); let shown = Math.floor(sc.ch);
+  lines.slice(0, 3).forEach((ln, i) => { const s = ln.slice(0, Math.max(0, shown)); shown -= ln.length + 1; text(s, x + 44, y + 17 + i * 8, voice ? K.W3 : diary ? K.S6 : K.WH, K.OUT); });
+  const doneLine = sc.ch >= L.t.length;
+  if (doneLine && !(sc.choice && sc.i === sc.lines.length - 1) && ((t >> 4) & 1)) { const ax = x + w - 12, ay = y + h - 9; for (let k = 0; k < 3; k++) for (let j = -2 + k; j <= 2 - k; j++) upx(ax + j, ay + k, K.G3); }
+  if (sc.lines.length > 1) { const s = (sc.i + 1) + '/' + sc.lines.length; text(s, x + w - 10 - textW(s), y + 7, K.S4, K.OUT); }
+  // a choice at the end
+  if (sc.choice && sc.i === sc.lines.length - 1 && doneLine) {
+    const n = sc.choice.opts.length, cw = 260, ch = n * 11 + 12, cx = Math.round((VIEW_W - cw) / 2), cy = 150 - n * 11;
+    panel(cx, cy, cw, ch);
+    sc.choice.opts.forEach((o, i) => { const sel = i === sc.choice.sel, yy = cy + 7 + i * 11; textC(o, VIEW_W / 2, yy, sel ? K.G3 : K.MIST, K.OUT); if (sel && (t >> 3) % 2 === 0) text('>', Math.round(VIEW_W / 2 - textW(o) / 2) - 8, yy, K.G3, K.OUT); });
+  }
+}
+
+// ---------------- scenes built from the script ----------------
+const mk = (arr) => arr.map(l => [l[0], l[1], Object.assign({}, l[2] || {})]);
+function keeperIntro(kind) { const k = KEEPER_STORY[kind]; return { bars: true, music: 'boss', keepMusic: true, sfx: 'rumble', lines: [[kind, k.intro[0].replace('ONCE', 'ONCE:'), {}], [kind, k.intro[1], {}], ['ROWAN', kind === 'warden' ? "I'M SORRY, COLE. THE FIRES HAVE TO GO OUT." : "I'M SORRY. I'LL HELP YOU REST."]] }; }
+function keeperPeace(kind) {
+  const k = KEEPER_STORY[kind], n = G.minis.size;
+  const lines = [['MEM', k.mem[0], { sep: 1, mural: k.mural }], [k.past, k.mem[1], { sep: 1, mural: k.mural }], ['DIARY', k.diary]];
+  lines.push(['HW', HW_VOICE[Math.min(3, n - 1)], { voice: 0.3 + 0.2 * n }]);
+  G.diary.push(k.diary);
+  return { bars: true, sfx: 'shrine', lines };
+}
+function shrineStory(it) {
+  const ids = SHRINE_IDS(), vi = ids.indexOf(it.id); const seen = G.shrineSeen.indexOf(it.id) >= 0;
+  const twistNow = !G.sf.has('twist') && G.minis.size >= 3;
+  if (seen && !twistNow) return;
+  let lines = [];
+  if (twistNow) { lines = mk(TWIST); G.sf.add('twist'); G.seedGlow = true; }
+  else if (!G.sf.has('twist')) { if (G.granI < GRAN_BEATS.length) lines = mk(GRAN_BEATS[G.granI++]); }
+  else if (G.granJ < GRAN_AFTER.length) lines = mk(GRAN_AFTER[G.granJ++]);
+  if (!seen) { G.shrineSeen.push(it.id); if (vi >= 0) { G.vow.add(vi); lines.push(['STONE', 'CARVED IN THE STONE, LINE ' + (vi + 1) + ' OF THE VOW: "' + VOW[vi] + '"']); } }
+  if (lines.length) playScene({ bars: twistNow, music: twistNow ? 'title' : null, lines, onEnd: twistNow ? () => { sfx('relic'); G.flashLight(G.p.x + 5, G.p.y + 10, 80, [255, 230, 150], 0.9, 40); queueBanner('THE KEPT SEED GLOWS IN THE SASH', 'TAKE IT TO THE ALTAR IN THE OLD WATCHTOWER', 260); } : null });
+}
+function vowScene() { const got = [...G.vow].sort((a, b) => a - b); const lines = [['STONE', 'THE VOW OF THE GARDENERS, ' + got.length + ' OF ' + VOW.length + ' LINES FOUND:']]; let s = ''; for (let i = 0; i < VOW.length; i++) s += (G.vow.has(i) ? VOW[i] : '. . .') + ' '; lines.push(['STONE', s.trim()]); if (got.length < VOW.length) lines.push(['STONE', 'THE OTHER LINES ARE CARVED ON SHRINES YOU HAVE NOT YET FOUND.']); playScene({ lines }); }
+function itemLore(it) {
+  const L = ITEM_LORE[it.type]; if (!L) return;
+  if ((it.type === 'H' || it.type === 'T') && G.sf.has('lore' + it.type)) return; G.sf.add('lore' + it.type);
+  const lines = mk(L); if (it.type === 'R') lines.push(['HW', 'THE RELIC... WAS MADE... FOR THE GARDENERS... USE IT WELL...', { voice: 0.55 }]);
+  playScene({ bars: it.type === 'R', lines });
+}
+function findStand(x0, y0, room) {
+  const r = ROOMS[room], fy = Math.floor((y0 + PLAYER_H) / TILE);
+  for (const d of [64, -64, 90, -90, 48, -48, 120, -120, 30, -30]) { const tx = Math.floor((x0 + d) / TILE); if (tx * TILE < r.x + 16 || tx * TILE > r.x + r.w - 32) continue;
+    for (let ty = fy - 3; ty <= fy + 3; ty++) { const s = BASECOL[ty * WW + tx], a = BASECOL[(ty - 1) * WW + tx], b2 = BASECOL[(ty - 2) * WW + tx]; if ((s === C_SOLID || s === C_ONEWAY) && a === C_EMPTY && b2 === C_EMPTY) return { tx, ty: ty - 1 }; } }
+  return { tx: Math.floor(x0 / TILE), ty: fy - 1 };
+}
+function spawnOswin() {
+  const it = G.altar, st = findStand(it.x, it.y + 8 - PLAYER_H, it.room);
+  const e = mkEnemy({ type: 'b', tx: st.tx, ty: st.ty, room: it.room, x: st.tx * TILE + 8, y: st.ty * TILE + 8, i: -1 }); makeLamp(e, true);
+  G.enemies.push(e); G.oswin = e; G.mini = e; musicSetTheme('boss'); showBanner('MARSHAL OSWIN', 'THE LAST LAMPLIGHTER', 160);
+  burst(e.x + e.w / 2, e.y + e.h / 2, 16, [K.G2, K.R2, K.S3], 2, 0.06, 26); G.flashLight(e.x + e.w / 2, e.y + 8, 60, [255, 180, 100], 0.8, 20);
+}
+function startFinale(it) { G.altar = it; G.finale = 'talk'; playScene({ bars: true, music: 'boss', keepMusic: true, sfx: 'rumble', lines: mk(FINALE_A), onEnd: () => { G.finale = 'fight'; spawnOswin(); } }); }
+function finaleAfter() {
+  G.finale = 'after';
+  playScene({ bars: true, lines: mk(FINALE_B) });
+  const kept = G.sf.has('twist');
+  playScene({ bars: true, music: 'title', keepMusic: true, sfx: 'relic', lines: [
+    ['ROWAN', kept ? 'THIS IS THE SEED MY GRANDMOTHER KEPT. I AM GIVING IT BACK FOR HER.' : 'MY GRANDMOTHER SEWED A SEED INTO THIS SASH. I THINK IT WAS ALWAYS YOURS.'],
+    ['HW', 'THEN THE PACT IS WHOLE AGAIN, LITTLE GARDENER. RAIN WILL FALL ON HALVANE.', { voice: 1 }],
+    ['HW', 'BUT A PACT NEEDS A KEEPER. SOMEONE TO REMEMBER, EVERY SPRING. WILL YOU STAY?', { voice: 1 }],
+  ], choice: { opts: ['STAY, AND KEEP THE PACT', 'GO HOME, AND RETURN EACH SPRING'], sel: 0 }, onPick: (i) => {
+    G.endChoice = i === ROLES.STAY ? 'stay' : 'leave';
+    const lines = i === ROLES.STAY ? [['ROWAN', "I'LL STAY. SOMEONE HAS TO REMEMBER."], ['GRAN', 'THANK YOU, ROWAN. NOW I CAN REST.'], ['HW', 'WELCOME, KEEPER OF THE PACT.', { voice: 1 }]]
+      : [['ROWAN', 'I HAVE TO GO HOME. BUT I WILL COME BACK EVERY SPRING. I PROMISE.'], ['HW', 'THEN WE WILL WAIT, AS WE ALWAYS HAVE.', { voice: 1 }], ['GRAN', 'GO ON, CHILD. THE VALLEY NEEDS GARDENERS TOO.']];
+    playScene({ bars: true, music: 'title', keepMusic: true, lines, onEnd: () => { G.finale = 'done'; _collectS(G.altar); } });
+  } });
+}
+function storyTrueEnd() { return G.endChoice === 'stay' && G.pages && G.pages.size === LOOPDATA.pages.length; }
+
+// ---------------- the Lamplighters ----------------
+const LAMP_ROOMS = ['Upper Terraces', 'Relief Stair', 'Drowned Gallery', 'Sluice Tower', 'Temple Depths', 'Root Cellar'];
+let LAMP_SPAWNS = null;
+function makeLamp(e, boss) {
+  e.type = 'L'; e.legs = null; e.oswin = !!boss; e.w = boss ? 12 : 10; e.h = boss ? 28 : 22; const foot = e.y + 9; e.y = foot - e.h; e.x = e.x + 7 - e.w / 2;
+  e.hp = e.max = boss ? 14 : 3; if (G.hard) { e.max = Math.ceil(e.max * 1.4); e.hp = e.max; } e.cool = boss ? 60 : 50 + Math.floor(rng() * 40); e.throwT = 0; e.state = boss ? 1 : 0; if (boss) e.kind = 'oswin';
+}
+MINI_NAMES.oswin = 'MARSHAL OSWIN';
+const _spawnRoomS = spawnRoomEnemies;
+spawnRoomEnemies = function (ri) {
+  _spawnRoomS(ri);
+  if (!LAMP_SPAWNS) { LAMP_SPAWNS = new Set(); for (const s of SPAWNS) if (s.type === 'b' && LAMP_ROOMS.indexOf(ROOMS[s.room].name) >= 0) LAMP_SPAWNS.add(s.i); }
+  for (const e of G.enemies) if (e.type === 'b' && e.spawn && LAMP_SPAWNS.has(e.spawn.i)) makeLamp(e, false);
+};
+function lampUpdate(e, G) {
+  const p = G.p, pcx = p.x + p.w / 2, ecx = e.x + e.w / 2, dx = pcx - ecx, dy = (p.y + p.h) - (e.y + e.h);
+  e.vy = Math.min(e.vy + GRAVITY, MAX_FALL); e.hitWall = false; if (e.throwT > 0) e.throwT--;
+  if (e.stun > 0) { e.stun--; entMove(e, 0, e.vy); return; }
+  const sees = G.mode === 'play' && Math.abs(dx) < (e.oswin ? 280 : 150) && Math.abs(dy) < (e.oswin ? 110 : 64);
+  if (sees) {
+    e.dir = sign(dx) || e.dir; e.cool--;
+    if (e.oswin && !e.kb) { if (Math.abs(dx) > 46 && (groundAhead(e, e.dir) || !e.onGround)) entMove(e, e.dir * (e.hp < e.max / 2 ? 0.95 : 0.7), 0); if (e.hp < e.max / 2 && e.onGround && e.t % 140 === 0) e.vy = -4.2; }
+    if (e.cool <= 0) {
+      const n = e.oswin ? (e.hp < e.max / 2 ? 4 : 3) : 1;
+      for (let k = 0; k < n; k++) PROJ.push({ type: 'orb', col: 'f', x: ecx + e.dir * 6, y: e.y + 3, vx: clamp(dx / 46, -2.6, 2.6) + (k - (n - 1) / 2) * 0.65, vy: -2.5 - (e.oswin ? 0.4 : 0), w: 5, h: 5, life: 160, g: 0.11 });
+      e.cool = e.oswin ? (e.hp < e.max / 2 ? 66 : 92) : 120 + Math.floor(rng() * 40); e.throwT = 14; sfx('dash', ecx);
+    }
+  } else if (!e.kb && !e.oswin) { entMove(e, e.dir * 0.4, 0); if (e.hitWall || (e.onGround && !groundAhead(e, e.dir))) e.dir = -e.dir; }
+  entMove(e, 0, e.vy);
+}
+const _foeUpdateS = foeUpdate;
+foeUpdate = function (e, G) { if (e.type === 'L') { lampUpdate(e, G); return true; } return _foeUpdateS(e, G); };
+function drawLampFigure(e, b, X, Y, t, flee) {
+  const d = e.dir, cx = e.x + e.w / 2, foot = e.y + e.h, os = e.oswin, H = os ? 28 : 22;
+  const moving = flee || Math.abs(e.vx || 0) > 0 || (e.t % 60) < 50; const ph = flee ? ((t >> 2) & 1) : ((e.t >> 3) & 1);
+  const coat = os ? K.S1 : K.S2, coatD = os ? K.S0 : K.S1;
+  // legs
+  const s1 = moving ? (ph ? 2 : -2) : 0;
+  iline(b, X(cx - 1), Y(foot - 8), X(cx - 1 + s1), Y(foot - 1), K.S1); iline(b, X(cx + 1), Y(foot - 8), X(cx + 1 - s1), Y(foot - 1), K.S1);
+  ip(b, X(cx - 1 + s1), Y(foot - 1), K.E0); ip(b, X(cx + s1), Y(foot - 1), K.E0); ip(b, X(cx + 1 - s1), Y(foot - 1), K.E0); ip(b, X(cx + 2 - s1), Y(foot - 1), K.E0);
+  // long coat
+  const top = foot - H + 7;
+  for (let y = top; y <= foot - 6; y++) { const u = (y - top) / (foot - 6 - top), hw = Math.round(3 + u * (os ? 3 : 2)); for (let x = -hw; x <= hw; x++) ip(b, X(cx + x), Y(y), x * d < -1 ? coatD : coat); if (os) { ip(b, X(cx - hw), Y(y), K.G0); ip(b, X(cx + hw), Y(y), K.G0); } }
+  for (let x = -3; x <= 3; x++) ip(b, X(cx + x), Y(foot - 11 - (os ? 3 : 0)), K.E2); ip(b, X(cx), Y(foot - 11 - (os ? 3 : 0)), K.G1);
+  // head: a hood, or Oswin's wide hat and grey beard
+  const hy = top - 3;
+  if (os) { for (let y = -3; y <= 2; y++) for (let x = -3; x <= 3; x++) if (x * x + y * y <= 10) ip(b, X(cx + x), Y(hy + y), K.SK0); for (let x = -6; x <= 6; x++) ip(b, X(cx + x), Y(hy - 3), K.S0); for (let y = -7; y <= -4; y++) for (let x = -3; x <= 3; x++) ip(b, X(cx + x), Y(hy + y), K.S0); for (let x = -3; x <= 3; x++) ip(b, X(cx + x), Y(hy - 4), K.R0);
+    for (let y = 1; y <= 4; y++) for (let x = -2; x <= 2; x++) ip(b, X(cx + x + d), Y(hy + y), y > 2 ? K.S3 : K.S4); ip(b, X(cx + d * 2), Y(hy - 1), K.G3); }
+  else { for (let y = -4; y <= 3; y++) for (let x = -3; x <= 3; x++) if (x * x * 1.2 + y * y <= 14) ip(b, X(cx + x), Y(hy + y), x * d < -1 ? K.S1 : K.S2); ip(b, X(cx + d * 2), Y(hy), K.OUT); ip(b, X(cx + d * 1), Y(hy), K.OUT); ip(b, X(cx + d * 2), Y(hy - 1), K.G3); ip(b, X(cx - d * 2), Y(hy - 5), K.S3); }
+  if (flee) { iline(b, X(cx - 2), Y(top + 1), X(cx - 4), Y(top - 6), coat); iline(b, X(cx + 2), Y(top + 1), X(cx + 4), Y(top - 6), coat); return; }
+  // arm and lantern pole (raised when throwing)
+  const thr = e.throwT > 0, hx = cx + d * (thr ? 3 : 5), hyy = thr ? top - 6 : top + 4;
+  iline(b, X(cx + d * 2), Y(top + 1), X(hx), Y(hyy), coatD);
+  if (thr) { ip(b, X(hx), Y(hyy - 1), K.G3); ip(b, X(hx + d), Y(hyy - 1), K.R2); }
+  const px0 = cx - d * 4, py = top - (os ? 10 : 8); iline(b, X(cx - d * 2), Y(top + 2), X(px0), Y(py + 3), coatD); iline(b, X(px0), Y(py), X(px0), Y(foot - 2), K.E2);
+  const fl = (t + (e.spawn ? e.spawn.i * 7 : 0)) % 9 < 5;
+  for (let y = 0; y < 5; y++) for (let x = -1; x <= 1; x++) ip(b, X(px0 - d * 2 + x), Y(py + 1 + y), y === 0 || y === 4 || x !== 0 ? K.OUT : fl ? K.G3 : K.G2);
+  ip(b, X(px0 - d), Y(py), K.S3);
+}
+const _drawFoeS = drawFoe;
+drawFoe = function (e, b, X, Y, t) { if (e.type === 'L') return drawLampFigure(e, b, X, Y, t, e.flee); return _drawFoeS(e, b, X, Y, t); };
+const _collectLightsS = collectLights;
+collectLights = function (camX, camY) { _collectLightsS(camX, camY); for (const e of G.enemies) if (e.type === 'L') addLight(e.x + e.w / 2 - e.dir * 6, e.y + (e.oswin ? -2 : 4), e.oswin ? 60 : 40, [255, 180, 100], 0.6, 0.2); };
+
+// ---------------- kills, wakes and pickups ----------------
+const _hitEnemyS = hitEnemy;
+hitEnemy = function (e, ...a) {
+  const r = _hitEnemyS(e, ...a); if (!r || !storyOn()) { if (r && e.type === 'L') lampFlee(e); return r; }
+  if (e.type === 'L') { lampFlee(e); if (e.oswin && G.finale === 'fight') { G.oswin = null; G.mini = null; finaleAfter(); } }
+  if (e.type === 'N') {
+    const q = G.look && G.look.scarf.pts[0]; if (q) G.look.scarf = chain(sashN(), q.x, q.y, 2.2);
+    playScene(keeperPeace(e.kind));
+  }
+  return r;
+};
+function lampFlee(e) { // a beaten Lamplighter drops the lantern and runs for it
+  for (let i = G.corpses.length - 1; i >= 0; i--) if (G.corpses[i].e.type === 'L') { G.corpses.splice(i, 1); break; }
+  G.fleers.push({ type: 'L', x: e.x, y: e.y, w: e.w, h: e.h, dir: sign(e.x - G.p.x) || 1, t: 0, oswin: e.oswin, flee: true, spawn: e.spawn, throwT: 0, kind: e.kind, flash: 0 });
+  burst(e.x + e.w / 2, e.y + 4, 8, [K.G2, K.R2, K.S3], 1.4, 0.1, 20);
+}
+const _foeWakeS = foeWake;
+foeWake = function (e) { _foeWakeS(e); if (storyOn() && !G.sf.has('wake_' + e.kind)) { G.sf.add('wake_' + e.kind); playScene(keeperIntro(e.kind)); } };
+const _collectS = collectItem;
+collectItem = function (it) {
+  if (it.type === 'A' && storyOn() && G.ab.grapple && G.ab.double && !G.ending && G.finale !== 'done') {
+    if (!G.finale) startFinale(it); else if (G.finale === 'fight' && (!G.oswin || G.enemies.indexOf(G.oswin) < 0)) spawnOswin(); return;
+  }
+  const had = G.got.has(it.id), wasTouch = it.touching;
+  _collectS(it);
+  if (!storyOn()) return;
+  if (it.type === 'S' && !wasTouch) shrineStory(it);
+  if (!had && G.got.has(it.id)) itemLore(it);
+};
+
+// ---------------- signs in the ruins, and where the murals are ----------------
+const SIGNS = [], MURAL_AT = [];
+const SIGN_TEXT = {
+  ration: 'A NOTICE: WATER RATION, ONE CUP A DAY FOR EACH HOUSE. BY ORDER OF THE COUNCIL OF HALVANE.',
+  forbid: 'A NOTICE: OFFERINGS ARE FORBIDDEN. SEED IS FOR BREAD, NOT FOR TREES. - THE COUNCIL',
+  report: 'A NOTICE: THE FOREST IS NOT OUR FRIEND. REPORT ANY GARDENER TO THE LAMPLIGHTERS.',
+  sluice: 'SLUICES SEALED BY ORDER. THE FOREST SHALL HAVE NOT ONE DROP MORE.',
+  guard: "A CITY GUARD'S HELMET AND SPEAR, FULL OF MOSS. HE NEVER LEFT HIS POST.",
+  lantern: "A LAMPLIGHTER'S LANTERN, LONG COLD. THEY STILL COME DOWN HERE TO BURN THE ROOTS.",
+};
+const SIGN_ROOMS = { 'Drowned Gallery': ['ration', 'report'], 'Old Watchtower': ['ration'], 'Flooded Hall': ['sluice'], 'Sluice Tower': ['sluice', 'report'], 'Cistern': ['sluice'], 'Waterfall Shaft': ['ration'],
+  'Temple Gate': ['forbid'], 'Sunken Archive': ['forbid', 'report'], 'Guardian Hall': ['guard'], 'Temple Depths': ['guard'], 'Sunken Temple': ['forbid'], 'Reliquary Vault': ['guard'],
+  'Root Tunnels': ['guard', 'lantern'], 'Root Cellar': ['guard'], 'Burrow': ['lantern'], 'Bat Warren': ['lantern'], 'Underroot Stream': ['lantern'], 'Crystal Approach': ['lantern'], 'Ember Cistern': ['report'] };
+function btext(b, s, x, y, c) { let cx = x; for (const ch of s) { const g = FONT3[ch]; if (g) for (let r = 0; r < 5; r++) for (let k = 0; k < 3; k++) if (g[r * 3 + k] === '1') ip(b, cx + k, y + r, c); cx += ch === ' ' ? 3 : 4; } }
+function storyProps(r, b, rr, used) {
+  const kinds = SIGN_ROOMS[r.name]; if (!kinds) return;
+  for (const kind of kinds) {
+    const wall = kind === 'ration' || kind === 'forbid' || kind === 'report', tw = wall ? 3 : kind === 'sluice' ? 6 : 3, th = wall ? 3 : 2;
+    const s = findSpot(r, tw, th, rr, used, wall ? {} : { floor: true }); if (!s) continue; const x = s[0], y = s[1];
+    let w = tw * TILE, h = th * TILE, hx = x, hy = y;
+    if (wall) { // a torn paper notice with a red header and a council seal
+      const px0 = x + 8, py0 = y + 6, pw = 32, ph = 36; hx = px0; hy = py0; w = pw; h = ph;
+      for (let yy = 0; yy < ph; yy++) for (let xx = 0; xx < pw; xx++) { const torn = (yy > ph - 5 && hash2(xx, yy, r.id) < (yy - ph + 5) * 0.3) || (xx > pw - 3 && hash2(xx, yy, 2) < 0.4); if (torn) continue; ip(b, px0 + xx, py0 + yy, (yy < 9 ? (kind === 'report' ? K.S1 : K.R1) : hash2(xx >> 2, yy, 5) < 0.1 ? K.S4 : K.S6) | 64); }
+      btext(b, kind === 'ration' ? 'WATER' : kind === 'forbid' ? 'NO' : 'WANTED', px0 + 3, py0 + 2, K.S6 | 64);
+      for (let k = 0; k < 4; k++) for (let xx = 3; xx < pw - 4 - (k % 2) * 6; xx++) if (hash2(xx, k, 9) < 0.75) ip(b, px0 + xx, py0 + 12 + k * 4, K.S3 | 64);
+      if (kind === 'report') { for (let yy = 13; yy < 27; yy++) for (let xx = 10; xx < 22; xx++) if (((xx - 16) ** 2) / 30 + ((yy - 19) ** 2) / 42 <= 1) ip(b, px0 + xx, py0 + yy, (yy < 18 ? K.R1 : K.R0) | 64); ip(b, px0 + 14, py0 + 17, K.S6 | 64); ip(b, px0 + 18, py0 + 17, K.S6 | 64); }
+      for (let yy = -2; yy <= 2; yy++) for (let xx = -2; xx <= 2; xx++) if (xx * xx + yy * yy <= 5) ip(b, px0 + pw - 8 + xx, py0 + ph - 9 + yy, K.R0 | 64);
+      ip(b, px0 + 1, py0 + 1, K.OUT | 64); ip(b, px0 + pw - 2, py0 + 1, K.OUT | 64);
+    } else if (kind === 'sluice') { // a nailed plank: SEALED BY ORDER
+      const px0 = x + 4, py0 = y + 10, pw = 86, ph = 14; hx = px0; hy = py0; w = pw; h = ph;
+      for (let yy = 0; yy < ph; yy++) for (let xx = 0; xx < pw; xx++) ip(b, px0 + xx, py0 + yy, (yy === 0 ? K.E4 : yy === ph - 1 ? K.E0 : hash2(xx >> 3, yy, 4) < 0.2 ? K.E1 : K.E2) | 64);
+      btext(b, 'SEALED BY ORDER', px0 + 13, py0 + 5, K.OUT | 64); for (const nx of [3, pw - 4]) { ip(b, px0 + nx, py0 + 3, K.S5 | 64); ip(b, px0 + nx, py0 + ph - 4, K.S5 | 64); }
+      for (let k = 0; k < 9; k++) ip(b, px0 + 10 + k * 8, py0 - 1, K.F3 | 64);
+    } else if (kind === 'guard') { // helmet, spear and shield on the floor, grown over
+      const fy = y + th * TILE - 1; hx = x; hy = fy - 16; w = tw * TILE; h = 16;
+      for (let k = 0; k < 40; k++) ip(b, x + 4 + k, fy - 2 - Math.round(k * 0.08), K.E2 | 64); for (let k = 0; k < 4; k++) ip(b, x + 44 + k, fy - 5 - Math.round(k * 0.5), K.S5 | 64);
+      for (let yy = -5; yy <= 0; yy++) for (let xx = -6; xx <= 6; xx++) if (xx * xx + yy * yy * 2 <= 40) ip(b, x + 16 + xx, fy - 1 + yy, (yy < -3 ? K.S5 : xx < 0 ? K.S4 : K.S2) | 64); for (let k = 0; k < 5; k++) ip(b, x + 16, fy - 7 - k, K.R0 | 64);
+      for (let yy = -6; yy <= 6; yy++) for (let xx = -6; xx <= 6; xx++) if (xx * xx + yy * yy <= 36) ip(b, x + 32 + xx, fy - 6 + yy, (xx * xx + yy * yy > 25 ? K.S1 : Math.abs(xx) < 2 || Math.abs(yy) < 2 ? K.R1 : K.S3) | 64);
+      for (let k = 0; k < 16; k++) { const mx = x + 8 + Math.floor(hash2(k, r.id, 3) * 34), my = fy - Math.floor(hash2(k, 4, r.id) * 6); ip(b, mx, my, (k % 3 ? K.F3 : K.F4) | 64); }
+    } else { // a cold lantern on its side
+      const fy = y + th * TILE - 1, lx = x + 18; hx = x + 8; hy = fy - 12; w = 26; h = 12;
+      for (let yy = 0; yy < 6; yy++) for (let xx = 0; xx < 9; xx++) ip(b, lx + xx, fy - 6 + yy, (yy === 0 || yy === 5 || xx === 0 || xx === 8 ? K.OUT : xx % 4 === 0 ? K.S1 : K.G0) | 64);
+      for (let k = 0; k < 10; k++) ip(b, lx - 10 + k, fy - 1, K.E1 | 64); ip(b, lx + 9, fy - 4, K.S3 | 64); ip(b, lx + 10, fy - 4, K.S3 | 64);
+    }
+    SIGNS.push({ room: r.index, x: r.x + hx, y: r.y + hy, w, h, text: SIGN_TEXT[kind] });
+  }
+}
+
+// ---------------- per-step story checks (run after the loop pass) ----------------
+const _playStepS = playStep;
+playStep = function (inp) { _playStepS(inp); storyStep(inp); };
+function nearMural() { const m = MURAL_AT[G.room]; if (!m) return null; const p = G.p, cx = p.x + p.w / 2, cy = p.y + p.h / 2; return cx > m.x + 8 && cx < m.x + MURAL_W - 8 && cy > m.y - 20 && cy < m.y + MURAL_H + 44 ? m : null; }
+function storyStep(inp) {
+  if (!G.sceneQ) storyNew();
+  // runaway Lamplighters
+  for (const f of G.fleers) { f.t++; f.x += f.dir * 1.6; } G.fleers = G.fleers.filter(f => f.t < 90);
+  if (!storyOn()) return;
+  const upEdge = inp.up && !G.storyPrevUp; G.storyPrevUp = inp.up;
+  if (!G.sf.has('open') && G.card === 0 && G.playFrames > 1) { G.sf.add('open'); playScene({ bars: true, music: 'title', lines: mk(OPENING) }); }
+  if (!G.sf.has('lamp') && G.enemies.some(e => e.type === 'L' && !e.oswin && Math.abs(e.x - G.p.x) < 170 && Math.abs(e.y - G.p.y) < 80)) { G.sf.add('lamp'); playScene({ lines: mk(LAMP_MEET), sfx: 'rumble' }); }
+  const m = nearMural(); if (m && upEdge && !shrineAt(G.p) && !G.p.climbing && !G.p.rope) { G.memories.add(m.kind); const T = MURAL_TEXT[m.kind]; playScene({ bars: true, sfx: 'shrine', lines: [['NARR', T[0], { sep: 1, mural: m.kind }], ['NARR', T[1], { sep: 1, mural: m.kind }]] }); }
+  if (!G.scene && G.sceneQ.length && !G.dying && !G.trans && !G.ending && !G.menu && !G.mapOpen) sceneStart(G.sceneQ.shift());
+}
+
+// ---------------- world overlay: prompts, signs, the kept seed, runaway Lamplighters ----------------
+const _drawLoopWorldS = drawLoopWorld;
+drawLoopWorld = function (camX, camY, t) {
+  _drawLoopWorldS(camX, camY, t);
+  if (!G.fleers) return;
+  for (const f of G.fleers) { f.t2 = (f.t2 || 0) + 1; const dis = f.t > 60 ? (f.t - 60) / 30 : 0; drawEnemy(f, camX, camY, t, dis > 0 ? dis : 0); }
+  if (G.mode !== 'play' || G.scene) return;
+  // the seed in the sash glows once grandmother has told the truth
+  if (G.seedGlow && G.look && G.look.scarf && !G.ending) { const q = G.look.scarf.pts[2]; if (q && (t >> 4) % 3 !== 0) { const x = Math.round(q.x - camX), y = Math.round(q.y - camY); px(x, y, K.G3); px(x + 1, y, K.G2); } }
+  // grandmother's spirit waits at the shrine you last rested at
+  if (G.shrineSeen && G.shrineSeen.length) { const it = ITEMS.find(i => i.id === G.checkpoint.item); if (it && it.type === 'S' && it.room === G.room) drawGranSpirit(Math.round(it.x + 18 - camX), Math.round(it.y + 8 - camY), t); }
+  const m = nearMural(); if (m && !shrineAt(G.p) && !G.banner) textC(G.lastDevice === 'touch' ? 'PUSH THE STICK UP TO REMEMBER' : G.lastDevice === 'pad' ? 'UP TO REMEMBER' : 'W OR UP TO REMEMBER', Math.round(G.p.x + G.p.w / 2 - camX), Math.round(G.p.y - camY) - 14, K.S6, K.OUT);
+};
+function drawGranSpirit(x, y, t) { // a small, faint figure with a red sash
+  const bob = Math.round(Math.sin(t * 0.05) * 1.5); y += bob;
+  for (let yy = -20; yy <= 0; yy++) { const w = yy < -14 ? 2 : Math.round(2 + (yy + 14) * 0.25); for (let xx = -w; xx <= w; xx++) if (bayer(x + xx, y + yy + (t >> 3)) < 0.6 - (yy > -4 ? (yy + 4) * 0.12 : 0)) px(x + xx, y + yy, yy < -14 ? K.MIST : K.W3); }
+  px(x - 1, y - 22, K.S6); px(x, y - 22, K.S6); px(x, y - 23, K.S5); px(x + 1, y - 17, K.W1);
+  for (let k = 0; k < 6; k++) px(x - 3 + k, y - 13 + Math.floor(k / 2), K.R1);
+  if ((t >> 3) % 4 === 0) px(x + 4, y - 18, K.C3);
+}
+function drawStoryOverlay() {
+  if (G.mode !== 'play' || G.scene || G.menu || G.mapOpen || G.paused || G.ending) return;
+  const p = G.p, cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+  const s = SIGNS.find(q => q.room === G.room && cx > q.x - 10 && cx < q.x + q.w + 10 && cy > q.y - 36 && cy < q.y + q.h + 36);
+  if (s && !G.banner) { const lines = wrapText(s.text, 300), w = Math.max(...lines.map(textW)) + 20, h = lines.length * 8 + 9, x = Math.round((VIEW_W - w) / 2), y = 24; panel(x, y, w, h); lines.forEach((l, i) => textC(l, VIEW_W / 2, y + 5 + i * 8, K.S6, K.OUT)); }
+}
+
+// ---------------- the shrine menu: read the vow ----------------
+const _loopMenuRowsS = loopMenuRows, _loopMenuConfirmS = loopMenuConfirm, _loopMenuDrawS = loopMenuDraw;
+loopMenuRows = function (it, rows) { _loopMenuRowsS(it, rows); if (storyOn() && G.vow && G.vow.size) rows.push({ kind: 'vow' }); };
+loopMenuConfirm = function (row, m) { if (row.kind === 'vow') { G.menu = null; sfx('tick'); vowScene(); return true; } return _loopMenuConfirmS(row, m); };
+loopMenuDraw = function (r, x, w, yy, col) { if (r.kind === 'vow') { text('READ THE VOW', x + 22, yy, col, K.OUT); const s = G.vow.size + ' OF ' + VOW.length + ' LINES'; text(s, x + w - 14 - textW(s), yy, K.S4, K.OUT); return; } _loopMenuDrawS(r, x, w, yy, col); };
 // ---------------- TITLE SCREEN: THE GARDENERS' PACT (v9) ----------------
 // A composed scene, drawn in code like the rest of the game: the Heartwood grown through the old city gate,
 // its green heart glowing, the last gardener on a ledge with the red sash blowing back, petals on the wind.
@@ -5651,6 +6144,7 @@ function menuDone() { const p = G.p; if (p) { p.wasJump = true; p.wasDash = true
 function canvasXY(cx, cy) { const r = DISP.getBoundingClientRect(); return [(cx - r.left) / r.width * VIEW_W, (cy - r.top) / r.height * VIEW_H]; }
 function pointAt(cx, cy) { // a tap or click on the title choices or a shrine line
   const [x, y] = canvasXY(cx, cy);
+  if (G.scene) { sceneTapAt(y); return true; }
   if (G.menu) { const i = menuRowAt(y); if (i >= 0 && Math.abs(x - VIEW_W / 2) < 150) { G.menu.sel = i; menuConfirm(); menuDone(); } return true; }
   if (G.mode === 'attract' && !G.gameOver) { const i = titleRowAt(y); if (i > 0 && Math.abs(x - VIEW_W / 2) < 75) { G.titleSel = i; titleToggle(); } else { G.titleSel = 0; anyStartPress(); } return true; }
   return false;
@@ -5670,6 +6164,7 @@ function onKeyDown(e) {
   if (G.mode === 'attract' && !G.gameOver && c !== 'KeyN') { if (K_UP.has(c)) titleMove(-1); else if (K_DOWN.has(c)) titleMove(1); else if (K_SIDE.has(c)) { if (G.titleSel) titleToggle(); } else titleConfirm(); return; }
   if (G.gameOver) { if (c !== 'KeyN') { anyStartPress(); return; } }
   if (G.menu) { if (K_UP.has(c)) menuMove(-1); else if (K_DOWN.has(c)) menuMove(1); else if (K_OK.has(c)) { menuConfirm(); menuDone(); } else if (c === 'Escape' || c === 'KeyP' || c === 'KeyK') { G.menu = null; sfx('tick'); menuDone(); } return; }
+  if (G.scene) { if (c === 'Escape' || c === 'KeyP') sceneSkip(); else if (K_UP.has(c)) sceneMove(-1); else if (K_DOWN.has(c)) sceneMove(1); else if (K_OK.has(c) || c === 'KeyJ') G.sceneTap = true; return; }
   if (c === 'KeyN') { setMuted(!AU.muted); return; }
   if (c === 'KeyM' || c === 'Tab') { toggleMap(); return; }
   if (c === 'KeyP' || c === 'Escape') { if (G.mapOpen) toggleMap(); else { G.paused = !G.paused; sfx('tick'); } return; }
@@ -5694,6 +6189,7 @@ function pollPad() {
   const mU = ay < -0.5 || now[12], mD = ay > 0.5 || now[13], mL = ax < -0.5 || now[14], mR = ax > 0.5 || now[15], eU = mU && !PAD.mU, eD = mD && !PAD.mD, eS = (mL && !PAD.mL) || (mR && !PAD.mR); PAD.mU = mU; PAD.mD = mD; PAD.mL = mL; PAD.mR = mR;
   if (G.mode === 'attract' && !G.gameOver) { if (eU || eD || eS) audioStart(); if (eU) titleMove(-1); else if (eD) titleMove(1); else if (eS) { if (G.titleSel) titleToggle(); } else if (now.some((v, i) => v && !PAD.prev[i] && i < 12)) { audioStart(); titleConfirm(); } PAD.prev = now; return; }
   if (G.menu) { if (eU) menuMove(-1); else if (eD) menuMove(1); else if (edge(0)) { menuConfirm(); menuDone(); } else if (edge(1) || edge(9)) { G.menu = null; sfx('tick'); menuDone(); } PAD.prev = now; PAD.a = now[0]; return; }
+  if (G.scene) { audioStart(); if (edge(9)) sceneSkip(); else if (eU) sceneMove(-1); else if (eD) sceneMove(1); else if (edge(0) || edge(1) || edge(2)) G.sceneTap = true; PAD.prev = now; PAD.a = false; PAD.staff = false; return; }
   if (now.some((v, i) => v && !PAD.prev[i])) { audioStart(); if (G.ending && G.ending.t > 200) G.gameOver = true; if (G.gameOver) { PAD.prev = now; anyStartPress(); return; } if (G.card > 0) G.card = 0; }
   PAD.left = ax < -0.4 || now[14]; PAD.right = ax > 0.4 || now[15]; PAD.up = ay < -0.5 || now[12]; PAD.down = ay > 0.5 || now[13];
   PAD.a = now[0]; PAD.grapple = now[3] || now[5] || now[7]; PAD.dash = now[4] || now[6]; PAD.staff = now[1] || now[2];
@@ -5757,6 +6253,7 @@ function stripText() {
   if (touch) s = 'STICK MOVE   A JUMP   X STAFF   K GRAPPLE   D DASH   UP AT A SHRINE';
   else if (pad) s = 'STICK MOVE   A JUMP   X STAFF   RB GRAPPLE   LB DASH   VIEW MAP   MENU PAUSE';
   else s = 'A D MOVE   SPACE JUMP   J STAFF   K GRAPPLE   L DASH   M MAP   N SOUND   P PAUSE';
+  if (G.scene) s = sceneStrip();
   if (G.mode === 'attract') s = pad ? 'UP AND DOWN TO CHOOSE   LEFT OR RIGHT TO CHANGE   A TO START' : touch ? 'TAP START, OR TAP A CHOICE TO CHANGE IT' : 'UP AND DOWN TO CHOOSE   LEFT OR RIGHT TO CHANGE   SPACE OR ENTER TO START';
   return s;
 }
@@ -5847,9 +6344,10 @@ function drawEndCard() {
   const w = 300, h = 96, x = (VIEW_W - w) / 2, y = 70; panel(x, y, w, h);
   const tT = ITEMS.filter(i => i.type === 'T'), tH = ITEMS.filter(i => i.type === 'H');
   const secs = Math.floor(G.playFrames / 60); const tm = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
-  textC(G.trueEnd ? 'THE CITY BLOOMS' : 'THE CITY REMEMBERS', VIEW_W / 2, y + 10, K.G3, K.OUT);
-  textC(G.trueEnd ? 'EVERY TREASURE IS HOME AND THE RUINS FLOWER AGAIN' : 'THE RELIC SITS IN THE ALTAR AND THE OLD LIGHTS WAKE', VIEW_W / 2, y + 22, K.WH, K.OUT);
-  if (!G.trueEnd) textC('FIND EVERY TREASURE FOR THE TRUE ENDING', VIEW_W / 2, y + 31, K.S4, K.OUT);
+  const ec = G.endChoice, T1 = ec ? (G.trueEnd ? 'THE CITY BLOOMS' : ec === 'stay' ? 'THE NEW KEEPER' : 'THE CITY REMEMBERS') : G.trueEnd ? 'THE CITY BLOOMS' : 'THE CITY REMEMBERS';
+  const T2 = ec ? (G.trueEnd ? 'ROWAN KEEPS THE PACT AND HALVANE FLOWERS AGAIN' : ec === 'stay' ? 'ROWAN STAYS AND THE RAIN RETURNS - BUT THE STORY IS NOT WHOLE' : 'ROWAN GOES HOME, AND COMES BACK EVERY SPRING') : G.trueEnd ? 'EVERY TREASURE IS HOME AND THE RUINS FLOWER AGAIN' : 'THE RELIC SITS IN THE ALTAR AND THE OLD LIGHTS WAKE';
+  const T3 = ec ? (G.trueEnd ? '' : ec === 'stay' ? 'FIND ALL 10 JOURNAL PAGES FOR THE TRUE ENDING' : 'STAY AS KEEPER WITH THE WHOLE JOURNAL FOR THE TRUE ENDING') : G.trueEnd ? '' : 'FIND EVERY TREASURE FOR THE TRUE ENDING';
+  textC(T1, VIEW_W / 2, y + 10, K.G3, K.OUT); textC(T2, VIEW_W / 2, y + 22, K.WH, K.OUT); if (T3) textC(T3, VIEW_W / 2, y + 31, K.S4, K.OUT);
   textC('TREASURE ' + tT.filter(i => G.got.has(i.id)).length + ' OF ' + tT.length + '     SHARDS ' + tH.filter(i => G.got.has(i.id)).length + ' OF ' + tH.length, VIEW_W / 2, y + 42, K.MIST, K.OUT);
   textC('TIME ' + fmtTime(G.playFrames, true) + (G.bestTime ? '     BEST ' + fmtTime(G.bestTime, true) : '') + (G.newBest ? '  NEW BEST' : '') + '     FALLS ' + G.deaths, VIEW_W / 2, y + 52, G.newBest ? K.G2 : K.MIST, K.OUT);
   textC(completion() + '% COMPLETE' + (G.hard ? '     HARD MODE' : ''), VIEW_W / 2, y + 62, K.MIST, K.OUT);
@@ -5872,13 +6370,14 @@ function render() {
   const inp = LAST_INP;
   if (G.mode === 'attract' && !G.gameOver) { drawTitleScene(); drawTitleMenu(); } // v9: the Gardeners' Pact title scene
   else { drawWorld(inp); if (G.mode === 'attract') carvedTitle(VIEW_W / 2, 50); }
-  drawHUD(); drawBanner();
+  drawHUD(); if (!G.scene) drawBanner();
   if (G.mapOpen) drawMap();
   else if (G.paused) drawCard();
   else if (G.card > 0 && G.mode === 'play') drawCard();
   drawEndCard();
   drawTrans();
   drawShrineMenu();
+  drawStoryOverlay(); drawScene();
   drawStrip();
   drawSoundHint();
   if (AU.muted && G.mode === 'play' && (G.frame >> 6) % 2 === 0) { const x = VIEW_W - 14, y = 6; for (let k = 0; k < 4; k++) { px(x + k, y + k, K.R2); px(x + 3 - k, y + k, K.R2); } }
@@ -5917,7 +6416,7 @@ function setupTouch() {
     build(); G.lastDevice = 'touch'; audioStart();
     if (G.ending && G.ending.t > 200) { G.gameOver = true; anyStartPress(); e.preventDefault(); return; }
     if (G.gameOver) { anyStartPress(); e.preventDefault(); return; }
-    if (G.mode === 'attract' || G.menu) { const t = e.changedTouches[0]; const el = document.elementFromPoint(t.clientX, t.clientY); const k = el && (el.dataset.k || (el.parentNode && el.parentNode.dataset && el.parentNode.dataset.k)); if (!(G.menu && k)) { pointAt(t.clientX, t.clientY); e.preventDefault(); return; } }
+    if (G.mode === 'attract' || G.menu || G.scene) { const t = e.changedTouches[0]; const el = document.elementFromPoint(t.clientX, t.clientY); const k = el && (el.dataset.k || (el.parentNode && el.parentNode.dataset && el.parentNode.dataset.k)); if (!(G.menu && k)) { pointAt(t.clientX, t.clientY); e.preventDefault(); return; } }
     if (G.card > 0) G.card = 0; if (G.mapOpen || G.paused) { G.mapOpen = false; G.paused = false; }
     for (const t of e.changedTouches) {
       const el = document.elementFromPoint(t.clientX, t.clientY); const k = el && (el.dataset.k || (el.parentNode && el.parentNode.dataset && el.parentNode.dataset.k));
@@ -5995,7 +6494,7 @@ function boot() {
   try { navigator.gamepadInputEmulation = 'gamepad'; } catch (e) { }
   if (IS_XBOX) { try { history.pushState({ oc: 1 }, ''); window.addEventListener('popstate', () => { try { history.pushState({ oc: 1 }, ''); } catch (e) { } }); } catch (e) { } }
   window.addEventListener('keydown', onKeyDown, { passive: false }); window.addEventListener('keyup', onKeyUp); window.addEventListener('blur', () => KEYS.clear());
-  window.addEventListener('mousedown', (e) => { audioStart(); if (G.gameOver) anyStartPress(); else if (G.mode === 'attract' || G.menu) pointAt(e.clientX, e.clientY); });
+  window.addEventListener('mousedown', (e) => { audioStart(); if (G.gameOver) anyStartPress(); else if (G.mode === 'attract' || G.menu || G.scene) pointAt(e.clientX, e.clientY); });
   const t0 = performance.now(); const steps = [];
   steps.push(() => { say('LAYING THE STONES'); buildWorld(); });
   for (let i = 0; i < ROOM_DEFS.length; i += 4) steps.push(() => { say('GROWING THE JUNGLE ' + Math.min(100, Math.round((i + 4) / ROOM_DEFS.length * 60)) + '%'); for (let j = i; j < Math.min(i + 4, ROOMS.length); j++) renderRoom(ROOMS[j]); });
