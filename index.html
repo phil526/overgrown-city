@@ -13,6 +13,16 @@ body{display:flex;align-items:center;justify-content:center}
 #touch>*{pointer-events:auto}
 #stick{position:fixed;left:40px;bottom:60px;top:auto;width:120px;height:120px;border-radius:50%;border:2px solid rgba(220,240,220,.35);background:radial-gradient(circle,rgba(255,255,255,.06),rgba(255,255,255,.02) 60%,transparent 70%);opacity:.55}
 #stick.live{opacity:.9;bottom:auto}
+#dpad{position:fixed;left:max(22px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom));width:156px;height:156px;display:none;pointer-events:none;opacity:.8}
+#touch.dp #dpad{display:block}#touch.dp #stick{display:none}
+#dpad i{position:absolute;box-sizing:border-box;background:rgba(255,255,255,.06);border:2px solid rgba(220,240,220,.45);border-radius:10px;transition:background .06s}
+#dpad i.u,#dpad i.d{left:52px;width:52px;height:60px}#dpad i.u{top:0;border-bottom:none;border-radius:10px 10px 0 0}#dpad i.d{bottom:0;border-top:none;border-radius:0 0 10px 10px}
+#dpad i.l,#dpad i.r{top:52px;width:60px;height:52px}#dpad i.l{left:0;border-right:none;border-radius:10px 0 0 10px}#dpad i.r{right:0;border-left:none;border-radius:0 10px 10px 0}
+#dpad b{position:absolute;left:52px;top:52px;width:52px;height:52px;background:rgba(255,255,255,.06)}
+#dpad i::after{content:'';position:absolute;left:50%;top:50%;width:0;height:0;margin:-7px 0 0 -7px;border:7px solid transparent}
+#dpad i.u::after{border-bottom:10px solid rgba(220,240,220,.55);margin-top:-12px}#dpad i.d::after{border-top:10px solid rgba(220,240,220,.55);margin-top:-2px}
+#dpad i.l::after{border-right:10px solid rgba(220,240,220,.55);margin-left:-12px}#dpad i.r::after{border-left:10px solid rgba(220,240,220,.55);margin-left:-2px}
+#dpad i.on{background:rgba(170,255,170,.3);border-color:rgba(190,255,190,.85)}
 #knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.55),rgba(200,220,200,.18) 55%,rgba(0,0,0,.1));border:1px solid rgba(255,255,255,.4)}
 .ab{position:fixed;width:78px;height:78px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:bold 24px sans-serif;color:#fff;text-shadow:0 2px 2px rgba(0,0,0,.6);
 background:radial-gradient(circle at 50% 38%,#ff8a6a 0,#e0442c 38%,#a3220f 70%,#5e1206 100%);box-shadow:0 7px 0 #3c0b03,0 9px 14px rgba(0,0,0,.6),inset 0 -6px 10px rgba(0,0,0,.35),inset 0 5px 8px rgba(255,255,255,.35);border:3px solid #2a2a2a;outline:5px solid #151515}
@@ -3565,7 +3575,7 @@ function sfx(name, x) {
     case 'buy': [72, 76, 79, 84].forEach((n, i) => bell(midi(n), now + i * 0.08, 0.06, aOut(0, 0.8))); break;
     case 'travel': noiseHit(1.2, 800, o({ gain: 0.12, to: 4000, att: 0.4, q: 0.6 })); [60, 67, 72, 79].forEach((n, i) => tone(midi(n), 1.4, o({ type: 'triangle', gain: 0.04, att: 0.1, delay: i * 0.1, verb: 1 }))); break;
     case 'tick': tone(1800, 0.03, { type: 'square', gain: 0.05, lp: 5000 }); break; // menu tick
-    case 'chime': [88, 92, 95].forEach((n, i) => bell(midi(n), now + i * 0.09, 0.07, aOut(0, 0.5))); break; // three-bell chime
+    case 'chime': [88, 92, 95].forEach((n, i) => bell(midi(n), now + i * 0.09, 0.056, aOut(0, 0.5))); break; // three-bell chime (a little quieter, 5 Dec)
     case 'map': tone(1200, 0.03, { type: 'square', gain: 0.04, lp: 5000 }); noiseHit(0.15, 3000, { gain: 0.04, to: 1200 }); break;
     case 'death': tone(330, 1.2, o({ to: 80, type: 'triangle', gain: 0.15 })); noiseHit(1.0, 800, o({ gain: 0.15, to: 120 })); break;
     case 'heal': [72, 76, 79].forEach((n, i) => tone(midi(n), 0.4, o({ type: 'triangle', gain: 0.05, delay: i * 0.05 }))); break;
@@ -4150,9 +4160,9 @@ function updateHeals() {
 }
 // ---------------- GAMEPLAY PASS (v6): combos, dash, grapple tricks, shrine offerings, mini-bosses, puzzles, set pieces ----------------
 // settings chosen on the title screen (kept on this device)
-const SETTINGS = { hard: false, timer: false };
-try { SETTINGS.hard = localStorage.getItem('oc_hard') === '1'; SETTINGS.timer = localStorage.getItem('oc_timer') === '1'; } catch (e) { }
-function saveSettings() { try { localStorage.setItem('oc_hard', SETTINGS.hard ? '1' : '0'); localStorage.setItem('oc_timer', SETTINGS.timer ? '1' : '0'); } catch (e) { } }
+const SETTINGS = { hard: false, timer: false, dpad: false };
+try { SETTINGS.hard = localStorage.getItem('oc_hard') === '1'; SETTINGS.timer = localStorage.getItem('oc_timer') === '1'; SETTINGS.dpad = localStorage.getItem('oc_dpad') === '1'; } catch (e) { }
+function saveSettings() { try { localStorage.setItem('oc_hard', SETTINGS.hard ? '1' : '0'); localStorage.setItem('oc_timer', SETTINGS.timer ? '1' : '0'); localStorage.setItem('oc_dpad', SETTINGS.dpad ? '1' : '0'); } catch (e) { } const t = document.getElementById('touch'); if (t) t.classList.toggle('dp', SETTINGS.dpad); }
 let WATER_BASE = null;
 const COLLAPSE = { room: 2, row: 11, c0: 11, c1: 23 }; // the rope bridge that falls away behind you
 const UPGRADES = [
@@ -4360,17 +4370,17 @@ function drawShrineMenu() {
 function menuRowAt(cy) { const m = G.menu; if (!m) return -1; const h = 46 + m.rows.length * 10, y = Math.max(8, Math.round((VIEW_H - h) / 2) - 10); const i = Math.floor((cy - (y + 29)) / 10); return i >= 0 && i < m.rows.length ? i : -1; }
 
 // ---------------- title screen choices ----------------
-const TITLE_ROWS = ['START', 'HARD MODE', 'SPEEDRUN TIMER'];
-function titleMove(d) { G.titleSel = ((G.titleSel || 0) + d + 3) % 3; sfx('tick'); }
-function titleToggle() { const s = G.titleSel || 0; if (s === 1) SETTINGS.hard = !SETTINGS.hard; else if (s === 2) SETTINGS.timer = !SETTINGS.timer; saveSettings(); sfx('tick'); }
+const TITLE_ROWS = ['START', 'HARD MODE', 'SPEEDRUN TIMER', 'TOUCH CONTROLS'];
+function titleMove(d) { G.titleSel = ((G.titleSel || 0) + d + 4) % 4; sfx('tick'); }
+function titleToggle() { const s = G.titleSel || 0; if (s === 1) SETTINGS.hard = !SETTINGS.hard; else if (s === 2) SETTINGS.timer = !SETTINGS.timer; else if (s === 3) SETTINGS.dpad = !SETTINGS.dpad; saveSettings(); sfx('tick'); }
 function titleConfirm() { if ((G.titleSel || 0) === 0) return anyStartPress(); titleToggle(); return false; }
 function drawTitleMenu() {
   const x = VIEW_W / 2, y = 120; const sel = G.titleSel || 0;
-  const vals = ['', SETTINGS.hard ? 'ON' : 'OFF', SETTINGS.timer ? 'ON' : 'OFF'];
-  const w = 150; panel(Math.round(x - w / 2), y - 6, w, 40);
+  const vals = ['', SETTINGS.hard ? 'ON' : 'OFF', SETTINGS.timer ? 'ON' : 'OFF', SETTINGS.dpad ? 'D-PAD' : 'JOYSTICK'];
+  const w = 170; panel(Math.round(x - w / 2), y - 6, w, 50);
   TITLE_ROWS.forEach((r, i) => { const s = vals[i] ? r + ': ' + vals[i] : r; const yy = y + i * 10; textC(s, x, yy, i === sel ? K.G3 : K.MIST, K.OUT); if (i === sel && (G.frame >> 3) % 2 === 0) { const tw = textW(s); text('>', Math.round(x - tw / 2) - 8, yy, K.G3, K.OUT); } });
 }
-function titleRowAt(cy) { const i = Math.floor((cy - 119) / 10); return i >= 0 && i < 3 ? i : -1; }
+function titleRowAt(cy) { const i = Math.floor((cy - 119) / 10); return i >= 0 && i < 4 ? i : -1; }
 
 // ---------------- per-step updates ----------------
 function playStep(inp) {
@@ -6146,7 +6156,7 @@ function pointAt(cx, cy) { // a tap or click on the title choices or a shrine li
   const [x, y] = canvasXY(cx, cy);
   if (G.scene) { sceneTapAt(y); return true; }
   if (G.menu) { const i = menuRowAt(y); if (i >= 0 && Math.abs(x - VIEW_W / 2) < 150) { G.menu.sel = i; menuConfirm(); menuDone(); } return true; }
-  if (G.mode === 'attract' && !G.gameOver) { const i = titleRowAt(y); if (i > 0 && Math.abs(x - VIEW_W / 2) < 75) { G.titleSel = i; titleToggle(); } else { G.titleSel = 0; anyStartPress(); } return true; }
+  if (G.mode === 'attract' && !G.gameOver) { const i = titleRowAt(y); if (i > 0 && Math.abs(x - VIEW_W / 2) < 85) { G.titleSel = i; titleToggle(); } else { G.titleSel = 0; anyStartPress(); } return true; }
   return false;
 }
 function anyStartPress() {
@@ -6404,12 +6414,18 @@ function setupTouch() {
   const root = document.getElementById('touch'); let built = false;
   const build = () => {
     if (built) return; built = true; root.style.display = 'block';
-    root.innerHTML = '<div id="stick"><div id="knob"></div></div>' +
+    root.classList.toggle('dp', SETTINGS.dpad);
+    root.innerHTML = '<div id="stick"><div id="knob"></div></div><div id="dpad"><b></b><i class="u"></i><i class="r"></i><i class="d"></i><i class="l"></i></div>' +
       '<div class="ab" id="bj" data-k="jump"><span>A</span></div><div class="ab x" id="bs" data-k="staff"><span>X</span></div><div class="ab k" id="bg" data-k="grapple"><span>K</span></div><div class="ab d" id="bd" data-k="dash"><span>D</span></div>' +
       '<div class="sb" id="bm" data-k="map">MAP</div><div class="sb" id="bn" data-k="mute">SOUND</div>';
   };
   const act = new Map();
   const stick = { id: null, x: 0, y: 0 };
+  // D-pad (title menu > TOUCH CONTROLS): a fixed see-through cross; the thumb's angle from its centre gives 8 directions
+  const setDpad = (cx, cy) => { const el = document.getElementById('dpad'), r = el.getBoundingClientRect(), dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2); let x = 0, y = 0;
+    if (cx !== null && Math.hypot(dx, dy) > r.width * 0.12) { const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4); x = Math.round(Math.cos(a)); y = Math.round(Math.sin(a)); }
+    TOUCH.left = x < 0; TOUCH.right = x > 0; TOUCH.up = y < 0; TOUCH.down = y > 0;
+    for (const a of el.querySelectorAll('i')) a.classList.toggle('on', (a.className.startsWith('u') && y < 0) || (a.className.startsWith('d') && y > 0) || (a.className.startsWith('l') && x < 0) || (a.className.startsWith('r') && x > 0)); };
   const setStick = (dx, dy) => { const d = Math.hypot(dx, dy) || 1, m = Math.min(1, d / 50); const nx = dx / d * m, ny = dy / d * m; TOUCH.left = nx < -0.35; TOUCH.right = nx > 0.35; TOUCH.up = ny < -0.5; TOUCH.down = ny > 0.5; const kn = document.getElementById('knob'); if (kn) kn.style.transform = 'translate(' + (nx * 34) + 'px,' + (ny * 34) + 'px)'; };
   const press = (k, on) => { if (k === 'jump') TOUCH.jump = on; if (k === 'grapple') TOUCH.grapple = on; if (k === 'dash') TOUCH.dash = on; if (k === 'staff') { TOUCH.staff = on; if (on) PRESS.attack = true; } if (k === 'map' && on) toggleMap(); if (k === 'mute' && on) setMuted(!AU.muted); const el = document.querySelector('[data-k="' + k + '"]'); if (el) el.classList.toggle('on', on); };
   const start = (e) => {
@@ -6421,12 +6437,13 @@ function setupTouch() {
     for (const t of e.changedTouches) {
       const el = document.elementFromPoint(t.clientX, t.clientY); const k = el && (el.dataset.k || (el.parentNode && el.parentNode.dataset && el.parentNode.dataset.k));
       if (k) { act.set(t.identifier, k); press(k, true); }
+      else if (t.clientX < window.innerWidth * 0.5 && stick.id === null && SETTINGS.dpad) { stick.id = t.identifier; setDpad(t.clientX, t.clientY); }
       else if (t.clientX < window.innerWidth * 0.5 && stick.id === null) { stick.id = t.identifier; stick.x = t.clientX; stick.y = t.clientY; const s = document.getElementById('stick'); s.style.left = (t.clientX - 60) + 'px'; s.style.top = (t.clientY - 60) + 'px'; s.classList.add('live'); }
     }
     e.preventDefault();
   };
-  const move = (e) => { for (const t of e.changedTouches) if (t.identifier === stick.id) setStick(t.clientX - stick.x, t.clientY - stick.y); e.preventDefault(); };
-  const end = (e) => { for (const t of e.changedTouches) { if (t.identifier === stick.id) { stick.id = null; setStick(0, 0); document.getElementById('stick').classList.remove('live'); } const k = act.get(t.identifier); if (k) { act.delete(t.identifier); press(k, false); } } e.preventDefault(); };
+  const move = (e) => { for (const t of e.changedTouches) if (t.identifier === stick.id) { if (SETTINGS.dpad) setDpad(t.clientX, t.clientY); else setStick(t.clientX - stick.x, t.clientY - stick.y); } e.preventDefault(); };
+  const end = (e) => { for (const t of e.changedTouches) { if (t.identifier === stick.id) { stick.id = null; setStick(0, 0); setDpad(null, null); document.getElementById('stick').classList.remove('live'); } const k = act.get(t.identifier); if (k) { act.delete(t.identifier); press(k, false); } } e.preventDefault(); };
   window.addEventListener('touchstart', start, { passive: false }); window.addEventListener('touchmove', move, { passive: false }); window.addEventListener('touchend', end, { passive: false }); window.addEventListener('touchcancel', end, { passive: false });
 }
 // ---------------- test hook: window.__game ----------------
