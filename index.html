@@ -4374,17 +4374,21 @@ function drawShrineMenu() {
 function menuRowAt(cy) { const m = G.menu; if (!m) return -1; const h = 46 + m.rows.length * 10, y = Math.max(8, Math.round((VIEW_H - h) / 2) - 10); const i = Math.floor((cy - (y + 29)) / 10); return i >= 0 && i < m.rows.length ? i : -1; }
 
 // ---------------- title screen choices ----------------
-const TITLE_ROWS = ['START', 'HARD MODE', 'SPEEDRUN TIMER', 'TOUCH CONTROLS'];
-function titleMove(d) { G.titleSel = ((G.titleSel || 0) + d + 4) % 4; sfx('tick'); }
+// Played from the Trocadero Arcade website (phil526.github.io): the title menu then offers BACK TO ARCADE,
+// which opens the arcade's home page. Hidden on the Claude link and elsewhere (?arcade shows it anywhere).
+const ARCADE = location.hostname === 'phil526.github.io' || new URLSearchParams(location.search).has('arcade');
+const goToArcade = () => { setTimeout(() => { location.href = 'https://phil526.github.io/'; }, 200); };
+const TITLE_ROWS = ['START', 'HARD MODE', 'SPEEDRUN TIMER', 'TOUCH CONTROLS', ...(ARCADE ? ['BACK TO ARCADE'] : [])];
+function titleMove(d) { G.titleSel = ((G.titleSel || 0) + d + TITLE_ROWS.length) % TITLE_ROWS.length; sfx('tick'); }
 function titleToggle() { const s = G.titleSel || 0; if (s === 1) SETTINGS.hard = !SETTINGS.hard; else if (s === 2) SETTINGS.timer = !SETTINGS.timer; else if (s === 3) SETTINGS.dpad = !SETTINGS.dpad; saveSettings(); sfx('tick'); }
-function titleConfirm() { if ((G.titleSel || 0) === 0) return anyStartPress(); titleToggle(); return false; }
+function titleConfirm() { if ((G.titleSel || 0) === 0) return anyStartPress(); if (G.titleSel === 4) { sfx('tick'); goToArcade(); return false; } titleToggle(); return false; }
 function drawTitleMenu() {
   const x = VIEW_W / 2, y = 120; const sel = G.titleSel || 0;
   const vals = ['', SETTINGS.hard ? 'ON' : 'OFF', SETTINGS.timer ? 'ON' : 'OFF', SETTINGS.dpad ? 'D-PAD' : 'JOYSTICK'];
-  const w = 170; panel(Math.round(x - w / 2), y - 6, w, 50);
+  const w = 170; panel(Math.round(x - w / 2), y - 6, w, 10 + TITLE_ROWS.length * 10);
   TITLE_ROWS.forEach((r, i) => { const s = vals[i] ? r + ': ' + vals[i] : r; const yy = y + i * 10; textC(s, x, yy, i === sel ? K.G3 : K.MIST, K.OUT); if (i === sel && (G.frame >> 3) % 2 === 0) { const tw = textW(s); text('>', Math.round(x - tw / 2) - 8, yy, K.G3, K.OUT); } });
 }
-function titleRowAt(cy) { const i = Math.floor((cy - 119) / 10); return i >= 0 && i < 4 ? i : -1; }
+function titleRowAt(cy) { const i = Math.floor((cy - 119) / 10); return i >= 0 && i < TITLE_ROWS.length ? i : -1; }
 
 // ---------------- per-step updates ----------------
 function playStep(inp) {
@@ -6160,7 +6164,8 @@ function pointAt(cx, cy) { // a tap or click on the title choices or a shrine li
   const [x, y] = canvasXY(cx, cy);
   if (G.scene) { sceneTapAt(y); return true; }
   if (G.menu) { const i = menuRowAt(y); if (i >= 0 && Math.abs(x - VIEW_W / 2) < 150) { G.menu.sel = i; menuConfirm(); menuDone(); } return true; }
-  if (G.mode === 'attract' && !G.gameOver) { const i = titleRowAt(y); if (i > 0 && Math.abs(x - VIEW_W / 2) < 85) { G.titleSel = i; titleToggle(); } else { G.titleSel = 0; anyStartPress(); } return true; }
+  if (G.paused && ARCADE && ARCADE_BOX && x >= ARCADE_BOX.x && x <= ARCADE_BOX.x + ARCADE_BOX.w && y >= ARCADE_BOX.y - 4 && y <= ARCADE_BOX.y + ARCADE_BOX.h + 4) { sfx('tick'); goToArcade(); return true; }
+  if (G.mode === 'attract' && !G.gameOver) { const i = titleRowAt(y); if (i > 0 && Math.abs(x - VIEW_W / 2) < 85) { G.titleSel = i; titleConfirm(); } else { G.titleSel = 0; anyStartPress(); } return true; }
   return false;
 }
 function anyStartPress() {
@@ -6183,6 +6188,7 @@ function onKeyDown(e) {
   if (c === 'KeyM' || c === 'Tab') { toggleMap(); return; }
   if (c === 'KeyP' || c === 'Escape') { if (G.mapOpen) toggleMap(); else { G.paused = !G.paused; sfx('tick'); } return; }
   if (G.card > 0) G.card = 0;
+  if (G.paused && ARCADE && c === 'KeyQ') { sfx('tick'); goToArcade(); return; }
   if (G.mapOpen || G.paused) { if (c === 'Space' || c === 'Enter') { G.mapOpen = false; G.paused = false; sfx('tick'); } return; }
   KEYS.add(c);
   if (c === 'KeyJ') PRESS.attack = true;
@@ -6207,6 +6213,7 @@ function pollPad() {
   if (now.some((v, i) => v && !PAD.prev[i])) { audioStart(); if (G.ending && G.ending.t > 200) G.gameOver = true; if (G.gameOver) { PAD.prev = now; anyStartPress(); return; } if (G.card > 0) G.card = 0; }
   PAD.left = ax < -0.4 || now[14]; PAD.right = ax > 0.4 || now[15]; PAD.up = ay < -0.5 || now[12]; PAD.down = ay > 0.5 || now[13];
   PAD.a = now[0]; PAD.grapple = now[3] || now[5] || now[7]; PAD.dash = now[4] || now[6]; PAD.staff = now[1] || now[2];
+  if (G.paused && ARCADE && edge(3)) { sfx('tick'); goToArcade(); }
   if (edge(1) || edge(2)) { if (G.mapOpen || G.paused) { G.mapOpen = false; G.paused = false; } else PRESS.attack = true; }
   if (edge(8)) toggleMap();
   if (edge(9)) { if (G.mapOpen) toggleMap(); else G.paused = !G.paused; sfx('tick'); }
@@ -6308,7 +6315,12 @@ function drawCard(title) {
   textC('THEN WAKE THE ALTAR IN THE OLD WATCHTOWER', VIEW_W / 2, y + 30, K.WH, K.OUT);
   cardLines().forEach((l, i) => { text(l[0], x + 22, y + 46 + i * 11, K.G2, K.OUT); text(l[1], x + 70, y + 46 + i * 11, K.MIST, K.OUT); });
   if ((G.frame >> 5) & 1 || G.paused) textC(G.paused ? 'PAUSED - PRESS P OR MENU TO GO ON' : 'PRESS ANY KEY', VIEW_W / 2, y + h - 10, K.G1, K.OUT);
+  if (G.paused && ARCADE) { // the way back to the Trocadero Arcade: a tappable line under the card, or Q / Y
+    const pad = G.lastDevice === 'pad', touch = G.lastDevice === 'touch', s2 = touch ? 'TAP HERE: BACK TO ARCADE' : pad ? 'Y: BACK TO ARCADE' : 'Q: BACK TO ARCADE';
+    ARCADE_BOX = { x: (VIEW_W - 170) / 2, y: y + h + 6, w: 170, h: 18 }; panel(ARCADE_BOX.x, ARCADE_BOX.y, ARCADE_BOX.w, ARCADE_BOX.h); textC(s2, VIEW_W / 2, ARCADE_BOX.y + 6, K.G3, K.OUT);
+  }
 }
+let ARCADE_BOX = null;
 // ---- the map: fills in room by room ----
 const MAP_CW = 44, MAP_CH = 26;
 let OPENINGS = null;
@@ -6438,6 +6450,7 @@ function setupTouch() {
     if (G.ending && G.ending.t > 200) { G.gameOver = true; anyStartPress(); e.preventDefault(); return; }
     if (G.gameOver) { anyStartPress(); e.preventDefault(); return; }
     if (G.mode === 'attract' || G.menu || G.scene) { const t = e.changedTouches[0]; const el = document.elementFromPoint(t.clientX, t.clientY); const k = el && (el.dataset.k || (el.parentNode && el.parentNode.dataset && el.parentNode.dataset.k)); if (!(G.menu && k)) { pointAt(t.clientX, t.clientY); e.preventDefault(); return; } }
+    if (G.paused && ARCADE && pointAt(e.changedTouches[0].clientX, e.changedTouches[0].clientY)) { e.preventDefault(); return; }
     if (G.card > 0) G.card = 0; if (G.mapOpen || G.paused) { G.mapOpen = false; G.paused = false; }
     for (const t of e.changedTouches) {
       const el = document.elementFromPoint(t.clientX, t.clientY); const k = el && (el.dataset.k || (el.parentNode && el.parentNode.dataset && el.parentNode.dataset.k));
@@ -6516,7 +6529,7 @@ function boot() {
   try { navigator.gamepadInputEmulation = 'gamepad'; } catch (e) { }
   if (IS_XBOX) { try { history.pushState({ oc: 1 }, ''); window.addEventListener('popstate', () => { try { history.pushState({ oc: 1 }, ''); } catch (e) { } }); } catch (e) { } }
   window.addEventListener('keydown', onKeyDown, { passive: false }); window.addEventListener('keyup', onKeyUp); window.addEventListener('blur', () => KEYS.clear());
-  window.addEventListener('mousedown', (e) => { audioStart(); if (G.gameOver) anyStartPress(); else if (G.mode === 'attract' || G.menu || G.scene) pointAt(e.clientX, e.clientY); });
+  window.addEventListener('mousedown', (e) => { audioStart(); if (G.gameOver) anyStartPress(); else if (G.mode === 'attract' || G.menu || G.scene || (G.paused && ARCADE)) pointAt(e.clientX, e.clientY); });
   const t0 = performance.now(); const steps = [];
   steps.push(() => { say('LAYING THE STONES'); buildWorld(); });
   for (let i = 0; i < ROOM_DEFS.length; i += 4) steps.push(() => { say('GROWING THE JUNGLE ' + Math.min(100, Math.round((i + 4) / ROOM_DEFS.length * 60)) + '%'); for (let j = i; j < Math.min(i + 4, ROOMS.length); j++) renderRoom(ROOMS[j]); });
