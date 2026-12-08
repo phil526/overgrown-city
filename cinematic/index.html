@@ -2440,6 +2440,9 @@ function particleSelfCheck() {
 // ===================================================================
 const FIG = IB(80, 80), FOX = 40, FOY = 70; // feet origin inside the bitmap
 const D2R = Math.PI / 180;
+// Body lengths (8 Dec, closer to the classic rotoscoped hero): long legs, a small head, broad shoulders.
+// Pose hy values are written for 22 px legs and scaled by FL.hyS, so every pose keeps its shape.
+const FL = { th: 12.1, sh: 12.1, tor: 13.3, sho: 2.4, nk: 4.0, ua: 8.4, fa: 8.0, hyS: 24.2 / 22 };
 const BASE_POSE = { hx: 0, hy: -22, rot: 0, t: 3, hd: 0, ua: 8, fa: 14, ub: -6, fb: 2, th: 4, sh: -1, tb: -5, sb: -3, fo: 0, fob: 0, staff: 'back', sa: 0, cl: 0, sc: 0, hood: 0, crouch: 0, lamp: 0 };
 function pose(o) { return Object.assign({}, BASE_POSE, o); }
 function mixPose(a, b, u) {
@@ -2472,16 +2475,18 @@ function figJoints(P) {
   const limb = (a, L) => R([Math.sin(a * D2R) * L, Math.cos(a * D2R) * L]);
   const up = (a, L) => R([Math.sin(a * D2R) * L, -Math.cos(a * D2R) * L]);
   const add = (p, v) => [p[0] + v[0], p[1] + v[1]];
-  const H = [FOX + P.hx, FOY + P.hy];
-  const N = add(H, up(P.t, 15)), S = add(N, up(P.t, -1.5)), Hd = add(N, up(P.t + P.hd, 4));
-  const Kn = add(H, limb(P.th, 11)), An = add(Kn, limb(P.sh, 11)), Tn = add(An, limb(P.sh + 82 + P.fo, 4));
-  const Kf = add(H, limb(P.tb, 11)), Af = add(Kf, limb(P.sb, 11)), Tf = add(Af, limb(P.sb + 82 + P.fob, 4));
-  const En = add(S, limb(P.ua, 8.5)), Hn = add(En, limb(P.fa, 8)), Ef = add(S, limb(P.ub, 8.5)), Hf = add(Ef, limb(P.fb, 8));
-  return { H, N, S, Hd, Kn, An, Tn, Kf, Af, Tf, En, Hn, Ef, Hf, R, up, limb, add };
+  const H = [FOX + P.hx, FOY + P.hy * FL.hyS];
+  const N = add(H, up(P.t, FL.tor)), S = add(N, up(P.t, -FL.sho)), Hd = add(N, up(P.t + P.hd, FL.nk));
+  const sd = R([Math.cos(P.t * D2R), Math.sin(P.t * D2R)]);
+  const Sn = [S[0] + sd[0] * 1.0, S[1] + sd[1] * 1.0], Sf = [S[0] - sd[0] * 2.2, S[1] - sd[1] * 2.2]; // three-quarter shoulders
+  const Kn = add(H, limb(P.th, FL.th)), An = add(Kn, limb(P.sh, FL.sh)), Tn = add(An, limb(P.sh + 82 + P.fo, 4));
+  const Kf = add(H, limb(P.tb, FL.th)), Af = add(Kf, limb(P.sb, FL.sh)), Tf = add(Af, limb(P.sb + 82 + P.fob, 4));
+  const En = add(Sn, limb(P.ua, FL.ua)), Hn = add(En, limb(P.fa, FL.fa)), Ef = add(Sf, limb(P.ub, FL.ua)), Hf = add(Ef, limb(P.fb, FL.fa));
+  return { H, N, S, Sn, Sf, Hd, Kn, An, Tn, Kf, Af, Tf, En, Hn, Ef, Hf, R, up, limb, add };
 }
 function drawFigureBM(P, st, t) {
   const b = FIG; b.d.fill(0); const J = figJoints(P);
-  const { H, N, S, Hd, Kn, An, Tn, Kf, Af, Tf, En, Hn, Ef, Hf } = J;
+  const { H, N, S, Sn, Sf, Hd, Kn, An, Tn, Kf, Af, Tf, En, Hn, Ef, Hf } = J;
   const tv = J.up(P.t, 1), back = [-tv[1] * -1, tv[0] * -1]; // unit vector out of the back (perpendicular to torso)
   const bk = [-Math.cos((P.t + P.rot) * D2R), -Math.sin((P.t + P.rot) * D2R)];
   // ---- staff on the back is drawn first ----
@@ -2490,9 +2495,9 @@ function drawFigureBM(P, st, t) {
     const a = [S[0] + tv[0] * 9 + bk[0] * 4.5, S[1] + tv[1] * 9 + bk[1] * 4.5], c = [H[0] - tv[0] * 8 + bk[0] * 5.5, H[1] - tv[1] * 8 + bk[1] * 5.5];
     fthick(b, a[0], a[1], c[0], c[1], 0.7, st.staff2); }
   // ---- far limbs ----
-  fthick(b, S[0], S[1], Ef[0], Ef[1], 1.4, st.top2); fthick(b, Ef[0], Ef[1], Hf[0], Hf[1], 1.1, st.top2); fthick(b, Hf[0], Hf[1], Hf[0], Hf[1], 1.2, st.skin2);
-  fthick(b, H[0], H[1], Kf[0], Kf[1], 2.0, st.leg2); fthick(b, Kf[0], Kf[1], Af[0], Af[1], 1.6, st.leg2);
-  fthick(b, Af[0], Af[1] - 2, Af[0], Af[1], 1.6, st.boot); fthick(b, Af[0], Af[1], Tf[0], Tf[1], 1.2, st.boot);
+  fthick(b, Sf[0], Sf[1], Ef[0], Ef[1], 1.8, st.top2); fthick(b, Ef[0], Ef[1], Hf[0], Hf[1], 1.4, st.top2); fthick(b, Hf[0], Hf[1], Hf[0], Hf[1], 1.4, st.skin2);
+  fthick(b, H[0], H[1], Kf[0], Kf[1], 2.5, st.leg2); fthick(b, Kf[0], Kf[1], Af[0], Af[1], 1.9, st.leg2);
+  fthick(b, Af[0], Af[1] - 3, Af[0], Af[1], 2.0, st.boot); fthick(b, Af[0], Af[1], Tf[0], Tf[1], 1.4, st.boot);
   // ---- cloak / coat behind the body ----
   const sway = P.cl || 0, hemL = st.coat ? 22 : 17;
   const shB = [S[0] + bk[0] * 2.5, S[1] + bk[1] * 2.5 - 1];
@@ -2512,9 +2517,12 @@ function drawFigureBM(P, st, t) {
   }
   // ---- torso ----
   const n1 = J.up(P.t, 1), side = J.R([Math.cos(P.t * D2R), Math.sin(P.t * D2R)]);
-  const ch = [N[0] + side[0] * 3.2, N[1] + side[1] * 3.2], bk2 = [N[0] - side[0] * 2.6, N[1] - side[1] * 2.6];
-  const wf = [H[0] + side[0] * 2.6, H[1] + side[1] * 2.6], wb = [H[0] - side[0] * 2.8, H[1] - side[1] * 2.8];
-  fpoly(b, [bk2, ch, wf, wb], st.top);
+  const ch = [N[0] + side[0] * 3.0, N[1] + side[1] * 3.0], bk2 = [N[0] - side[0] * 3.0, N[1] - side[1] * 3.0];
+  const chL = [S[0] + side[0] * 4.6 - n1[0] * 2.5, S[1] + side[1] * 4.6 - n1[1] * 2.5], bkL = [S[0] - side[0] * 4.4 - n1[0] * 1, S[1] - side[1] * 4.4 - n1[1] * 1];
+  const wf = [H[0] + side[0] * 3.0, H[1] + side[1] * 3.0], wb = [H[0] - side[0] * 3.2, H[1] - side[1] * 3.2];
+  fthick(b, Sf[0], Sf[1], Sf[0], Sf[1], 2.4, st.top2); // the far shoulder
+  fpoly(b, [bk2, ch, chL, wf, wb, bkL], st.top);
+  { const c0 = [N[0] + side[0] * 1.2 - n1[0] * 1, N[1] + side[1] * 1.2 - n1[1] * 1], c1 = [N[0] + side[0] * 2.2 - n1[0] * 5, N[1] + side[1] * 2.2 - n1[1] * 5]; fthick(b, c0[0], c0[1], c1[0], c1[1], 0.7, st.top2); } // jacket lapel
   fthick(b, bk2[0], bk2[1], wb[0], wb[1], 0.6, st.top2);
   // belt / sash
   const be0 = [wb[0] + n1[0] * 2, wb[1] + n1[1] * 2], be1 = [wf[0] + n1[0] * 2, wf[1] + n1[1] * 2];
@@ -2522,20 +2530,20 @@ function drawFigureBM(P, st, t) {
   // satchel on the hip
   if (st === FIG_STYLE.rowan) { const sx = wb[0] - side[0] * 0.5 + n1[0] * 0.5, sy = wb[1] + n1[1] * 0.5 + 1; fthick(b, sx, sy, sx, sy + 2, 1.6, K.E2); }
   // ---- near leg ----
-  fthick(b, H[0], H[1], Kn[0], Kn[1], 2.1, st.leg); fthick(b, Kn[0], Kn[1], An[0], An[1], 1.7, st.leg);
-  fthick(b, An[0], An[1] - 3, An[0], An[1], 1.7, st.boot); fthick(b, An[0], An[1], Tn[0], Tn[1], 1.3, st.boot);
+  fthick(b, H[0], H[1], Kn[0], Kn[1], 2.6, st.leg); fthick(b, Kn[0], Kn[1], An[0], An[1], 2.0, st.leg);
+  fthick(b, An[0], An[1] - 4, An[0], An[1], 2.1, st.boot); fthick(b, An[0], An[1], Tn[0], Tn[1], 1.5, st.boot);
   // ---- head ----
-  fthick(b, N[0], N[1], Hd[0], Hd[1], 1.2, st.skin2);
+  fthick(b, N[0], N[1], Hd[0], Hd[1], 1.5, st.skin2);
   const hc = [Hd[0], Hd[1]];
-  for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) { if (x * x * 1.25 + y * y > 15.5) continue; const fx = x * side[0] + y * -side[1], fy = x * side[1] + y * side[0];
+  for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) { if (x * x * 1.1 + y * y > 13.0) continue; const fx = x * side[0] + y * -side[1], fy = x * side[1] + y * side[0];
     const X = Math.round(hc[0] + fx), Y = Math.round(hc[1] + fy);
     let c = st.skin; if (y < -1 || x < -1) c = st.hair; if (y < -2 && x > 2) c = st.hair2; if (x === 2 && y === -1) c = st.hair; if (x >= 1 && y >= -1 && y <= 0 && x <= 2) c = st.skin;
     if (st.hood) { c = (x > 1 && y > -2 && y < 3) ? K.OUT : st.cloak; if (x === 2 && y === 0) c = K.G3; }
     if (st.helm) { if (y < 0) c = st.top; if (y === -1) c = st.belt; }
     ip(b, X, Y, c); }
   if (st === FIG_STYLE.rowan) { // a messy reddish mop: spikes off the back of the head
-    for (const [dx, dy] of [[-4, -2], [-5, 0], [-4, 2], [-2, -4], [0, -4]]) ip(b, Math.round(hc[0] + dx * side[0] - dy * side[1]), Math.round(hc[1] + dx * side[1] + dy * side[0]), st.hair);
-    const ex = Math.round(hc[0] + 2.3 * side[0] - 0 * side[1]), ey = Math.round(hc[1] + 2.3 * side[1]); ip(b, ex, ey, K.OUT);
+    for (const [dx, dy] of [[-4, -2], [-4, 0], [-4, 1], [-3, -3], [-4, 2]]) ip(b, Math.round(hc[0] + dx * side[0] - dy * side[1]), Math.round(hc[1] + dx * side[1] + dy * side[0]), st.hair);
+    const ex = Math.round(hc[0] + 1.6 * side[0] + 0.4 * side[1]), ey = Math.round(hc[1] + 1.6 * side[1] - 0.4 * side[0]); ip(b, ex, ey, K.OUT);
   }
   // scarf knot at the neck
   if (st.scarf) fthick(b, N[0] - side[0] * 1.5, N[1] - side[1] * 1.5 + 1, N[0] + side[0] * 2, N[1] + side[1] * 2 + 1, 1.1, st.scarf);
@@ -2548,10 +2556,18 @@ function drawFigureBM(P, st, t) {
     if (P.lamp) { const lx = Math.round(tipx), ly = Math.round(tipy) + 2; for (let y = 0; y < 4; y++) for (let x = -1; x <= 1; x++) ip(b, lx + x, ly + y, y === 0 || y === 3 ? K.E0 : K.G3); }
   }
   // ---- near arm last ----
-  fthick(b, S[0], S[1], En[0], En[1], 1.5, st.top); fthick(b, En[0], En[1], Hn[0], Hn[1], 1.2, st.top); fthick(b, Hn[0], Hn[1], Hn[0], Hn[1], 1.3, st.skin);
+  fthick(b, Sn[0], Sn[1], Sn[0], Sn[1], 2.4, st.top); fthick(b, Sn[0], Sn[1], En[0], En[1], 1.9, st.top); fthick(b, En[0], En[1], Hn[0], Hn[1], 1.5, st.top); fthick(b, Hn[0], Hn[1], Hn[0], Hn[1], 1.6, st.skin);
   if (P.lamp && P.staff === 'back') { const lx = Math.round(Hn[0]), ly = Math.round(Hn[1]) + 1; for (let y = 0; y < 5; y++) for (let x = -1; x <= 1; x++) ip(b, lx + x, ly + y, y === 0 || y === 4 ? K.E0 : (x === 0 ? K.G3 : K.G2)); }
+  rimLight(b);
   ioutline(b, K.OUT);
   return J;
+}
+// light from the front and above: the front edge of each shape one step lighter (gives the body volume)
+const RIM = { [K.E0]: K.E1, [K.E1]: K.E2, [K.E2]: K.E3, [K.T0]: K.T1, [K.T1]: K.T2, [K.SK0]: K.SK1, [K.S0]: K.S1, [K.S1]: K.S2, [K.S2]: K.S3, [K.R0]: K.R1, [K.R1]: K.SC };
+function rimLight(b) {
+  const w = b.w, d = b.d, src = d.slice();
+  for (let y = 1; y < b.h - 1; y++) for (let x = 0; x < w - 1; x++) { const i = y * w + x, c = src[i]; if (!c) continue; const r = RIM[c]; if (r === undefined) continue;
+    if (!src[i + 1] || (!src[i - w] && !src[i + 1 - w])) d[i] = r; }
 }
 function drawFigure(P, style, wx, wy, f, camX, camY, flash, t) {
   const J = drawFigureBM(P, FIG_STYLE[style], t || 0);
@@ -2564,22 +2580,22 @@ function figPoint(J, name, wx, wy, f) { const p = J[name]; return [wx + (p[0] - 
 // ---------------- Rowan's poses: every state of the movement sim mapped to a body pose ----------------
 function grounded(o) { // stand the pose on its feet: hip height and offset from the leg angles
   const P = pose(o);
-  const vn = Math.cos(P.th * D2R) + Math.cos(P.sh * D2R), vf = Math.cos(P.tb * D2R) + Math.cos(P.sb * D2R);
-  if (o.hy === undefined) P.hy = -Math.max(vn, vf) * 11 - 1;
-  if (o.hx === undefined) { const an = Math.sin(P.th * D2R) * 11 + Math.sin(P.sh * D2R) * 11, af = Math.sin(P.tb * D2R) * 11 + Math.sin(P.sb * D2R) * 11; P.hx = -(vn >= vf ? an : af) * 0.5 - (vn >= vf ? af : an) * 0.5; }
+  const vn = Math.cos(P.th * D2R) * FL.th + Math.cos(P.sh * D2R) * FL.sh, vf = Math.cos(P.tb * D2R) * FL.th + Math.cos(P.sb * D2R) * FL.sh;
+  if (o.hy === undefined) P.hy = (-Math.max(vn, vf) - 1) / FL.hyS;
+  if (o.hx === undefined) { const an = Math.sin(P.th * D2R) * FL.th + Math.sin(P.sh * D2R) * FL.sh, af = Math.sin(P.tb * D2R) * FL.th + Math.sin(P.sb * D2R) * FL.sh; P.hx = -(vn >= vf ? an : af) * 0.5 - (vn >= vf ? af : an) * 0.5; }
   return P;
 }
 // two-bone reach: point the near (or far) arm at a target given relative to the feet origin
 function reachArm(P, tx, ty, far) {
-  const J = figJoints(P); const S = J.S, dx = (FOX + tx) - S[0], dy = (FOY + ty) - S[1];
-  const L1 = 8.5, L2 = 8, d = Math.min(L1 + L2 - 0.01, Math.max(1, Math.hypot(dx, dy)));
+  const J = figJoints(P); const S = far ? J.Sf : J.Sn, dx = (FOX + tx) - S[0], dy = (FOY + ty) - S[1];
+  const L1 = FL.ua, L2 = FL.fa, d = Math.min(L1 + L2 - 0.01, Math.max(1, Math.hypot(dx, dy)));
   const base = Math.atan2(dx, dy), k = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
   const a1 = (base + k) / D2R, hx = S[0] + Math.sin(a1 * D2R) * L1, hy = S[1] + Math.cos(a1 * D2R) * L1;
   const a2 = Math.atan2((FOX + tx) - hx, (FOY + ty) - hy) / D2R;
   if (far) { P.ub = a1; P.fb = a2; } else { P.ua = a1; P.fa = a2; } return P;
 }
 const RP = {
-  stand: grounded({ t: 3 }),
+  stand: grounded({ t: 3, th: 13, sh: -3, tb: -11, sb: -6, ua: 8, fa: 12, ub: -12, fb: -6 }),
   tight: grounded({ th: 1, sh: 0, tb: -1, sb: 0, ua: 2, fa: 4, ub: -2, fb: 0, t: 1 }),
   crouch: grounded({ th: 72, sh: -22, tb: 62, sb: -30, t: 30, ua: 30, fa: 60, ub: 20, fb: 50, hd: -10 }),
   kneel: grounded({ th: 85, sh: -5, tb: -10, sb: -85, t: 14, ua: 40, fa: 70, ub: 10, fb: 40, hd: 10 }),
