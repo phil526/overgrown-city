@@ -4376,7 +4376,7 @@ function menuRowAt(cy) { const m = G.menu; if (!m) return -1; const h = 46 + m.r
 // ---------------- title screen choices ----------------
 // Played from the Trocadero Arcade website (phil526.github.io): the title menu then offers BACK TO ARCADE,
 // which opens the arcade's home page. Hidden on the Claude link and elsewhere (?arcade shows it anywhere).
-const ARCADE = location.hostname === 'phil526.github.io' || new URLSearchParams(location.search).has('arcade');
+const ARCADE = /^(phil526\.github\.io|(www\.)?trocaderoarcade\.com)$/.test(location.hostname) || new URLSearchParams(location.search).has('arcade');
 const goToArcade = () => { setTimeout(() => { location.href = 'https://phil526.github.io/'; }, 200); };
 const TITLE_ROWS = ['START', 'HARD MODE', 'SPEEDRUN TIMER', 'TOUCH CONTROLS', ...(ARCADE ? ['BACK TO ARCADE'] : [])];
 function titleMove(d) { G.titleSel = ((G.titleSel || 0) + d + TITLE_ROWS.length) % TITLE_ROWS.length; sfx('tick'); }
