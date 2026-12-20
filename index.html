@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="en"><head>
+  <script src="/arcade-pad.js?v=1" defer></script><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>The Overgrown City</title>
 <style>
@@ -6201,7 +6202,7 @@ function onKeyDown(e) {
 function onKeyUp(e) { KEYS.delete(e.code || e.key); }
 function toggleMap() { if (G.mode !== 'play' || G.ending) return; G.mapOpen = !G.mapOpen; sfx(G.mapOpen ? 'map' : 'tick'); }
 function pollPad() {
-  let pads = []; try { pads = navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) { }
+  let pads = []; try { pads = navigator.getGamepads ? (globalThis.TrocaderoPad?.read() ?? navigator.getGamepads()) : []; } catch (e) { }
   let gp = null; for (const q of pads) if (q && q.connected !== false && q.buttons && q.buttons.length) { gp = q; break; }
   if (!gp) { PAD.left = PAD.right = PAD.up = PAD.down = PAD.a = PAD.grapple = PAD.staff = PAD.dash = false; return; }
   PAD.seen = true;
@@ -6217,9 +6218,9 @@ function pollPad() {
   if (G.scene) { audioStart(); if (edge(9)) sceneSkip(); else if (eU) sceneMove(-1); else if (eD) sceneMove(1); else if (edge(0) || edge(1) || edge(2)) G.sceneTap = true; PAD.prev = now; PAD.a = false; PAD.staff = false; return; }
   if (now.some((v, i) => v && !PAD.prev[i])) { audioStart(); if (G.ending && G.ending.t > 200) G.gameOver = true; if (G.gameOver) { PAD.prev = now; anyStartPress(); return; } if (G.card > 0) G.card = 0; }
   PAD.left = ax < -0.4 || now[14]; PAD.right = ax > 0.4 || now[15]; PAD.up = ay < -0.5 || now[12]; PAD.down = ay > 0.5 || now[13];
-  PAD.a = now[0]; PAD.grapple = now[3] || now[5] || now[7]; PAD.dash = now[4] || now[6]; PAD.staff = now[1] || now[2];
+  PAD.a = now[0]; PAD.grapple = now[3] || now[5] || now[7]; PAD.dash = now[1] || now[4] || now[6]; PAD.staff = now[2];
   if (G.paused && ARCADE && edge(3)) { sfx('tick'); goToArcade(); }
-  if (edge(1) || edge(2)) { if (G.mapOpen || G.paused) { G.mapOpen = false; G.paused = false; } else PRESS.attack = true; }
+  if (edge(1) || edge(2)) { if (G.mapOpen || G.paused) { G.mapOpen = false; G.paused = false; } else if (edge(2)) PRESS.attack = true; }
   if (edge(8)) toggleMap();
   if (edge(9)) { if (G.mapOpen) toggleMap(); else G.paused = !G.paused; sfx('tick'); }
   if (edge(0) && (G.mapOpen || G.paused)) { G.mapOpen = false; G.paused = false; }
